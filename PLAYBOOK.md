@@ -45,7 +45,7 @@ Each mutant ends in one of four ways:
 | `killed` | some test failed. Good. |
 | `SURVIVED` | every test passed with the code broken: a gap, or a mutant that changes nothing |
 | `no-build` | the mutant does not compile, and is discarded |
-| `timeout` | it ran past the limit; the kit sends ^C to the ship (SIGINT to the king process) |
+| `timeout` | it ran past the limit, and the ship may be spinning. The run stops and tells you to press ^C in the ship's dojo. With `DOJO_PANE=<tmux pane>` it types the ^C itself and goes on. A signal to the worker does **not** interrupt a spinning event. |
 
 **Check the run's health before reading survivors:**
 
@@ -333,6 +333,71 @@ order of value per hour. Auspex took the first two on 2026-09-25
      auspex), so mutate by arm with `--only`: the route handlers you
      tested, and the router, whose survivors are exactly the routes no
      fiber test reaches yet.
+
+## Never ship a crash loop (grubbery apps)
+
+Calendar versions 18 and 19 locked their users' ships on 2026-09-24 and
+2026-09-25. Before touching any fiber's crash handling, its start-up code,
+or anything that reads stored state, know how that happened.
+
+**How one crash becomes a hung ship.** A fiber that returns `%fail` is
+restarted at once, with `prod=[~ tang]`, in the same Gall event, and
+`+abet` runs the take queue until it is empty. A fiber that fails again
+before it reaches a wait therefore restarts forever inside one event: HTTP
+dies and the worker sits at 100% CPU. A weir veto on a hard dart is a
+`%fail`. A fresh install's weir refuses everything until the user approves
+the permits, and a user can uncheck roads later. So `poke:io`,
+`set-timer:io`, `cancel-timer:io`, `get-time:io` and `nonce:io` can fail at
+any time; every poke and peek draws entropy from `/sys/bowl.sig`. And a
+poke that a fiber holds (`%skip`) while it waits hangs its sender, because
+grubbery re-offers every held poke on each step.
+
+1. **After a crash, the first thing a fiber does must be a wait that
+   cannot fail**, with no hard dart before it. `rise-wait:io` is safe: it
+   sends nothing and waits for a poke. To retry on a timer, make the clock
+   and the timer soft: send on a fixed wire (no nonce), and treat `%veto`
+   as "no timer, wait for a poke". Never `%fail` inside the crash handler.
+   Reference: calendar's `+rise-later`, `+soft-behn`, `+soft-now` and
+   `+rise-park` (`code/nex/calendar/app.hoon`, commit `da42ed6`).
+2. **Never retry without a wait between tries.** Back off 1, 2, 4, up to 60
+   minutes, and print the full trace only for the first couple of crashes.
+3. **While a crashed fiber waits, refuse pokes; don't hold them.** Return
+   `%fail` with a marker tang, and on restart treat that tang as "not a
+   crash". Never `%skip` them. `rise-wait` takes the first poke as its
+   restart signal and drops its payload, so a real poke arriving then is
+   lost.
+4. **Everything that runs at start must be total over old data.** Wrap
+   every read of stored state in `mole` with a fallback. Never apply
+   `need`, `snag`, `got:by`, `;;` or `!<` to a stored noun without one.
+   Make migrations idempotent, and `mole` them item by item, so an item
+   that won't convert is left as it was.
+5. **`mole` bounds crashes, not time.** Any loop whose length comes from
+   data needs a cap: an RRULE `COUNT`, an index, a date range, pages from
+   a remote. Urbit is single-threaded, so a long loop freezes the ship.
+6. **Validate at the door.** Never store what a later reader can't handle.
+   Calendar 17 stored a weekday spelled "Monday", and 18's start-up
+   conversion crashed on it every time.
+7. **Test the upgrade, not just the new code.** Put the previous release
+   on a test ship with old and malformed data, including whatever the old
+   code accepted unchecked. Switch to the new code and watch for five
+   minutes: the instance's bang is null, the worker is idle, the route
+   answers, and pokes are acked.
+8. **Test a refusing weir.** On a test ship, remove `/sys/behn/` and then
+   `/sys/bowl.sig` from the instance's poke weir (explorer action
+   `del-weir-road`, then `reload-nexus`). The app must park, with the
+   worker near 0% CPU, not spin. Measure CPU from deltas in
+   `/proc/<worker pid>/stat`, not `ps %cpu`. A slow `?info=1` is not a
+   hang, and a dead route with CPU at 0 is a parked fiber, not a spin.
+
+**If a ship is spinning,** press ^C in its dojo (with tmux:
+`tmux send-keys -t <pane> C-c`); `kill -INT` on the worker does nothing.
+Then remove the trigger straight away: approve the app's permits, or
+restore the weir. The interrupted event rolls back.
+
+**Releases.** A version bump pushed to the release branch reaches the
+publisher within about 15 minutes, and every subscriber minutes after
+that. Nothing gates it. Keep releases small, and never push start-up or
+crash-handling changes without doing 7 and 8 first.
 
 ## Traps in building the runner
 
