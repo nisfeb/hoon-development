@@ -56,6 +56,14 @@ Each mutant ends in one of four ways:
   first `equal` regex matched the `=(` inside `|=(` gates: 66 of its 87
   mutants never compiled, so most of that op silently never ran. Above a
   handful of no-builds, fix the pattern and rerun that op alone.
+- **A verdict that changes between `--only <arm>` and the full run means
+  the run is contaminated.** Until 2026-09-25 the runner left each lib's
+  last mutant on the desk when it moved on to the next lib, so every later
+  mutant ran against two breaks: on the calendar, `rules`' last mutant
+  "killed" every `rrule` mutant, and `rrule`'s last one (which did not
+  build) made every later mutant a no-build. Fixed: the previous lib is
+  restored before each mutant. **Rerun any multi-lib pass made before the
+  fix** (auspex's included): its killed counts are too high.
 - **Some no-builds are expected.** Swapping `?.`/`?:` after a `?=` test
   breaks the type narrowing the other branch relies on, so those mutants
   can't compile. That is correct. The same goes for a tall `?&` condition
@@ -117,6 +125,24 @@ On orrery's first `--since` run, 44 of 51 mutants survived: 20 real gaps,
 fix pass arrives without its boundary tests, so run `--since <rev>` right
 after the change.
 
+## Writing tests: traps
+
+- **`weld`/`zing` over literal tapes can `fuse-loop`** the type checker
+  (`;:  weld  "a"  x  "b"  ==` did, and so did `(zing (reap n "é"))`
+  inside a `weld`). Cast: `` `tape`(zing `(list tape)`(reap n "é")) ``.
+- **`%+  expect  !>` is wrong**: `expect` takes one vase. Write
+  `(expect !>(…))`.
+- **`?=(%a -.(expr))` and `*mold(field x)` do not parse**: `?=` needs a
+  wing, and a bunt takes no changes. Bind the value with `=/` first.
+  (From auspex.)
+- **Before trusting a count, check what a structure really holds.** A
+  day span puts both its edges in the calendar's index, so a year of
+  dates is two keys, not one. The first run of a new suite is as likely to
+  find a test's wrong assumption as a bug; read the expected/actual.
+- **A new suite can find real bugs before any mutant runs.** The
+  calendar's first run found `FREQ=weekly` refused (RFC 5545 values are
+  case-insensitive).
+
 ## Writing the missing test
 
 - **Put it in the test that already owns the rule.** Add a new test only
@@ -167,6 +193,13 @@ app is a couple of hundred commits.
   only flipped a comparison. The cause is open. To size the risk on your
   ship, read `total marked:` from `|mass` before and after a few
   mutants.
+
+- **Never type into a dojo someone may be using.** `|new-desk` and `|mount`
+  are the owner's to run: if the pane shows input you did not send (a
+  `|pack`, a half-typed line), stop and ask.
+- **In a shell tool, `rm` may be `rm -i`** and wait forever on a prompt,
+  and `pkill -f <pattern>` kills the tool's own shell when the pattern is
+  in its command line. Use `rm -f`, and put a `pkill` in a script file.
 - **A clean mount is not a clean desk.** After a crash the mount can hold
   clean files while clay still holds the last mutant. rsync then sees no
   change and never commits. `NOSYNC=1 hoon-test.sh <pier>` commits the
@@ -183,7 +216,13 @@ changing them.
   `syntax error {1 N}`. The cord cannot contain `'`.
 - **In a bash heredoc, escape Hoon's `$(` as `\$(`** (and backticks), or
   bash runs it.
-- **`~[ x]` with a leading space is a syntax error.** Watch generated lists.
+- **`~[ x]` with a leading space is a syntax error, and so is `~[]`.**
+  An empty generated list must be written `~`.
+- **A backslash escape in the thread's hoon is read by the outer cord.**
+  `"\0a"` arrives as a raw newline inside a tape, and the parse fails.
+  Write `(trip 10)`.
+- **A product that is itself `[%leaf tape]` arrives bare** (`%leaf 79 75 …
+  0`, no brackets), unlike a failed thread's leaf. The report decodes both.
 - **The commit lands after the poke acks.** The runner polls `/cz/<desk>`
   until the hash moves, and skips the commit when nothing changed, or it
   would wait forever.
