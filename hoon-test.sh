@@ -85,7 +85,7 @@ if [[ "${1:-}" == setup ]]; then
   # file fails the whole suite as a build error.
   marks=""
   for k in $MARKS; do marks+=" /mar/$k/hoon"; done
-  ted <<EOF
+  ted >/dev/null <<EOF
 =/  m  (strand ,vase)
 =/  paz=(list path)  ~[/lib/test/hoon$marks]
 =|  fil=soba:clay
@@ -98,6 +98,7 @@ if [[ "${1:-}" == setup ]]; then
 ;<  ~  bind:m  (send-raw-card [%pass /setup %arvo %c %info %$DESK %& fil])
 (pure:m !>(%ok))
 EOF
+  echo "setup done: /lib/test.hoon and the marks are on %$DESK"
   exit
 fi
 
