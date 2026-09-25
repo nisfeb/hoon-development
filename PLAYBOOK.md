@@ -155,6 +155,11 @@ after the change.
   calendar's first run found `FREQ=weekly` refused (RFC 5545 values are
   case-insensitive).
 
+- **A loobean bunts to `%.y`.** A value built from a bunt
+  (`*inbound-request:eyre`) has every flag set to yes: its
+  `authenticated` is `%.y`, so every request in a test looked like the
+  owner's and an auth check passed everything. Set each flag the arm
+  reads. The mutant on the auth check is what showed it (calendar).
 ## Writing the missing test
 
 - **Put it in the test that already owns the rule.** Add a new test only
@@ -200,6 +205,12 @@ app is a couple of hundred commits.
   runner doesn't cut it off mid-build. An interrupted run before this fix
   left a mutant in the mount: compare the mount with a fresh translation
   before trusting the desk.
+- **Another session's gates fail with it, and look like bugs.** When
+  `~wex` died (`external fault: 0`) during a mutation run on
+  2026-09-25, calendar's two-ship gates were running there and three
+  checks failed; they passed on a quiet rerun. Tell the other sessions on
+  a ship before a long run, and rerun a failure on a quiet ship before
+  believing it.
 - **A crash is stop-and-report.** Only the ship's owner restarts a pier.
   Believe the runner when it says the ship stopped answering. On
   2026-09-25, `~nec`'s vere process was still listed while the ship was
@@ -348,6 +359,19 @@ Calendar versions 18 and 19 locked their users' ships on 2026-09-24 and
 2026-09-25. Before touching any fiber's crash handling, its start-up code,
 or anything that reads stored state, know how that happened.
 
+- **A restartable fiber's first step takes the kick; it never sends.**
+  After a reload or restart grubbery queues the start's null kick behind
+  any inputs already waiting (a timer wake, news, a late HTTP answer). A
+  first step that only sends (`send-dart`, so also `poke`, `get-time`,
+  `cancel-timer`, `nonce`) asserts it was kicked, and a queued real
+  input crashes it: `real-input-to-oneshot-step`. With a back-off it does
+  not spin, but every reload is a crash and each lengthens the wait: a
+  day of reloads left calendar's sync fiber parked an hour, publishing
+  nothing, which read as a cross-version share bug. Start the handler
+  with `|=(input :+ ~ q.state ?~(in [%done ~] [%skip ~]))` (calendar's
+  `+take-kick`, commit 9733316). Test: reload the instance several times
+  with writes in flight; `rise.json` must not move. Any `+rise-later`
+  ported before 2026-09-25 evening has this.
 **How one crash becomes a hung ship.** A fiber that returns `%fail` is
 restarted at once, with `prod=[~ tang]`, in the same Gall event, and
 `+abet` runs the take queue until it is empty. A fiber that fails again
