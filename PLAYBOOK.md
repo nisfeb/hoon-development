@@ -206,6 +206,46 @@ app is a couple of hundred commits.
   mount as it stands and settles it. `hoon-mutate.py` restores this way
   itself when a run ends.
 
+## Testing nexus code
+
+A grubbery nexus mixes code that touches the tree with code that doesn't,
+and `-test` can build neither while it sits in the nexus. Three steps, in
+order of value per hour. Auspex took the first two on 2026-09-25
+(`auspex/docs/hoon-testing.md`, "Reaching the nexus").
+
+1. **Move the pure arms into a lib.** Split the nexus core into arms. An arm
+   is a fiber if it uses `;<`, `bind:m`, `pure:m` or `form:m`, and it
+   touches grubbery if it names `tarball`, `nexus`, `rail`, `dart` or
+   `bowl`. Keep the arms that are neither and whose every callee also
+   qualifies, so you have a closed set. Move the ones that carry logic,
+   usually the HTTP JSON, view and filter rules, query parsing and storage
+   layout, into a lib the kit already builds.
+   - **Leave a one-line alias** in the nexus for each (`++  x  x:uc`), so
+     no call site changes. Renaming call sites collides with faces that
+     share an arm's name.
+   - **Prove the nexus unchanged on a ship.** Capture every read route's
+     JSON, put the old code back, capture again, and diff. Auspex: 50
+     routes, byte-identical.
+   - Then test the moved arms and mutate them like any lib.
+2. **A route script on a live dev ship.** Drive every route the clients
+   use, the way they use them, including every refusal the API promises.
+   This is the only layer that sees wiring: a route pointed at the wrong
+   handler, a missing grant, a mark the nexus doesn't hold. Tag everything
+   it creates and delete it all in a `finally`, restore any settings, and
+   poll after writes, since the writer applies them after the route
+   answers. **Prove it bites**: rename one route on the ship, and exactly
+   that check must fail.
+   - Log in with `ship-cookie.sh <pier> <base-url> <cookie-jar>`. It
+     fetches `+code` over `conn.sock`, posts it on stdin (never in argv,
+     never printed), keeps only the cookie, and refuses when the port
+     answers as a different ship. Fake ships move ports on restart.
+3. **Drive the fibers.** A fiber is `$-(input output)` (`lib/nexus.hoon`),
+   the same shape as a spider strand, so a test can run one: feed it an
+   input, check the darts it emits, answer them, and repeat until `%done`
+   or `%fail`. That reaches the writer's ordering and the checks that live
+   only in fibers. It needs the nexus built on the test desk, which needs
+   `DIALECT=grubbery`.
+
 ## Traps in building the runner
 
 These are already handled in the scripts. They are here for anyone

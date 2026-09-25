@@ -130,6 +130,16 @@ example). A `/&` of text files needs their marks: `MARKS="json mime txt txt-diff
 The first build of a lib with hundreds of `/*` imports takes a minute or
 more; later runs reuse it.
 
+## Logging in without a dojo
+
+```sh
+ship-cookie.sh <pier> <base-url> <cookie-jar>
+```
+
+It gets the ship's `+code` over `conn.sock`, logs in, and writes a curl
+cookie jar (mode 600) for route scripts. The code is never printed or
+passed in argv. It refuses when `<base-url>` answers as a different ship.
+
 ## Claude Code
 
 `skill/hoon-test-kit/SKILL.md` teaches an agent to use the kit. Install it
