@@ -97,7 +97,7 @@ def boundary(lines):
             yield n, f'{op}->{SWAP[op]}', {n: new}
 
 
-def conjunct(lines):
+def tall_conjunct(lines):
     """One child of a tall ?& (or ?|) replaced by its identity, & (or |):
     the guard as if that condition were never written."""
     for n, line in enumerate(lines):
@@ -119,6 +119,63 @@ def conjunct(lines):
             edit[s] = head + unit + '\n'
             child = (lines[s][col:] if s == n else lines[s].strip()).strip()
             yield s, f'{rune} drop {child[:40]}', edit
+
+
+def wide_children(code, start):
+    """The top-level children of the wide form whose ( is at code[start],
+    and the index of its ). Children are split at single spaces outside
+    any bracket or quote. None when the form doesn't close on this line."""
+    depth, quote, kids, cur = 0, None, [], start + 1
+    i = start + 1
+    while i < len(code):
+        c = code[i]
+        if quote:
+            if c == '\\':
+                i += 2
+                continue
+            if c == quote:
+                quote = None
+        elif c in '\'"':
+            quote = c
+        elif c in '([{':
+            depth += 1
+        elif c in ')]}':
+            if depth == 0:
+                if c != ')':
+                    return None
+                kids.append((cur, i))
+                return kids, i
+            depth -= 1
+        elif c == ' ' and depth == 0:
+            kids.append((cur, i))
+            cur = i + 1
+        i += 1
+    return None
+
+
+def wide_conjunct(lines):
+    """One child of a wide &(...), |(...), ?&(...) or ?|(...) replaced by
+    its identity, as conjunct does for the tall forms: orrery and auspex
+    write most one-line guards this way."""
+    for n, line in enumerate(lines):
+        code = code_part(line)
+        for m in re.finditer(r'(?<![a-z0-9$%^*~=?!-])(\?)?([&|])\(', code):
+            got = wide_children(code, m.end() - 1)
+            if not got:
+                continue
+            kids, close = got
+            if len(kids) < 2:
+                continue
+            rune = (m.group(1) or '') + m.group(2) + '('
+            for a, b in kids:
+                new = line[:a] + m.group(2) + line[b:]
+                yield n, f'{rune} drop {code[a:b][:40]}', {n: new}
+
+
+def conjunct(lines):
+    """Every condition of every conjunction, tall or wide."""
+    yield from tall_conjunct(lines)
+    yield from wide_conjunct(lines)
 
 
 def swapper(pattern, table, label):
@@ -144,6 +201,7 @@ equal = swapper(r'(?:(?<=[\s(\[])|^)!?=\(', {'=(': '!=(', '!=(': '=('}, 'equal')
 flag = swapper(r'%\.[yn]\b', {'%.y': '%.n', '%.n': '%.y'}, 'flag')
 
 MENU = {op.__name__: op for op in [boundary, conjunct, branch, equal, flag]}
+MENU["wide"] = wide_conjunct  # conjunct's wide half alone, for a rerun after it was added
 
 
 def touched_arms(rev):

@@ -70,6 +70,11 @@ Each mutant ends in one of four ways:
   that spans lines: the text-based finder splits it, and both halves fail
   to build.
 
+**After the kit gains an operator, rerun just that operator** over code
+already mutated. `--ops wide` is `conjunct`'s wide half alone: on auspex,
+whose earlier runs predated it, it found 67 new sites, and one real gap
+among the libs' 26.
+
 ## Triaging a survivor
 
 **Re-trace every survivor before writing a test for it.** Read the arm and
@@ -324,6 +329,6 @@ changing them.
 - **An allowlist of reviewed equivalent mutants**, keyed by arm and op,
   so they stop being re-reported.
 - **More operators**: arithmetic, list operations, a deleted line.
-- **Wide conjunctions.** `conjunct` only reads a tall `?&` or `?|`. The
-  wide `&(a b)` and `|(a b)`, which orrery uses for most guards, are not
-  mutated yet.
+- **Wide conjunctions that span lines.** `conjunct` now reads the wide
+  `&(a b)`, `|(a b)`, `?&(…)` and `?|(…)` as well as the tall forms, but
+  only when the form opens and closes on one line.
