@@ -192,6 +192,14 @@ app is a couple of hundred commits.
   tests, and `|meld` it before a long run. `~wex` died mid-run at
   `--loom 33` with `loom: external fault`, about 150 test-desk commits
   into a day, while another session rebuilt a nexus on the same ship.
+- **On a shared ship, ask before a long run, and stop it cleanly.** One
+  session's release checks failed when another's mutations built beside
+  them. `^C` (or `kill -INT` to the runner) now finishes the mutant in
+  flight and restores the clean libs before exiting; a second `^C` stops
+  at once. The suite runs in its own session, so a terminal ^C for the
+  runner doesn't cut it off mid-build. An interrupted run before this fix
+  left a mutant in the mount: compare the mount with a fresh translation
+  before trusting the desk.
 - **A crash is stop-and-report.** Only the ship's owner restarts a pier.
   Believe the runner when it says the ship stopped answering. On
   2026-09-25, `~nec`'s vere process was still listed while the ship was
