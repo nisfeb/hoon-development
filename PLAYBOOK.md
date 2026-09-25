@@ -227,6 +227,21 @@ order of value per hour. Auspex took the first two on 2026-09-25
      JSON, put the old code back, capture again, and diff. Auspex: 50
      routes, byte-identical.
    - Then test the moved arms and mutate them like any lib.
+   - **Count `+$` molds as arms** when you pick the closed set. A mold
+     between two arms is otherwise swallowed into the arm above it, stays
+     behind, and the lib fails `-find.<mold>`. Molds are pure: move them
+     and alias them too (`+$  x  x:uc`).
+   - **Make the route diff mean something.** Seed varied data first; a
+     ship with two items proves little. Capture twice with the old code
+     and check those two agree before comparing old with new, strip
+     any time-dependent field, and include the refusals. Calendar: 58
+     routes; auspex: 50, both byte-identical.
+   - **A grubbery build error is not on the console**, which says only
+     "did not compile". It's on the file: `GET /grubbery/ball/<desk>/code/
+     lib/x.hoon?info=1`, field `build.detail`.
+   - A moved arm may use a lib from grubbery's own subject (`sut` in
+     `app/grubbery.hoon`: `json-utils`, `html-utils`, ...). Put it in
+     `PRELUDE` and fetch the real one with `SHIP_FILES`.
 2. **A route script on a live dev ship.** Drive every route the clients
    use, the way they use them, including every refusal the API promises.
    This is the only layer that sees wiring: a route pointed at the wrong
@@ -259,6 +274,11 @@ order of value per hour. Auspex took the first two on 2026-09-25
      forever for the ack, and the run stops `%wait` after one dart. When a
      run stalls, print each step's input kind and verb: the stall is the
      step whose input it wanted and never got.
+   - **An asset or read route stops at its peek.** The harness leaves
+     peeks unanswered, and that is enough: assert which grub the route
+     read (`+peeks`). Auspex's router went from 11 surviving mutants to
+     none with one table test over its five asset routes and one for
+     `whoami`.
    - Mutating the nexus rebuilds it per mutant (about 20 s each on
      auspex), so mutate by arm with `--only`: the route handlers you
      tested, and the router, whose survivors are exactly the routes no
@@ -294,6 +314,13 @@ changing them.
   runner decodes it into text.
 - **Name sites by `+$` and `+*` as well as `++`**, or a default inside a
   mold is credited to the next arm.
+
+## Writing Hoon tests: traps
+
+- **`roll` or `weld` over an untyped literal list mull-grows.** Cast it
+  (`` `(list entry)`~[…] ``) or weld through a dry gate.
+- **`?=(%a -.(expr))` and `*mold(field x)` don't parse.** `?=` needs a
+  wing and a bunt can't take changes: bind the value with `=/` first.
 
 ## Not built yet
 

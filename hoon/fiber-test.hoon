@@ -114,6 +114,16 @@
   ?.  =(b p.bask.load.d)  ~
   `[road.d q.bask.load.d]
 ::
+::  +peeks: the road of every grub the fiber asked to read, in order
+::
+++  peeks
+  |=  t=trail
+  ^-  (list road:tarball)
+  %+  murn  darts.t
+  |=  d=dart:nexus
+  ?.  ?=([%node * * %peek *] d)  ~
+  `road.d
+::
 ::  +responses: every HTTP response the fiber sent, as eyre-id and update
 ::
 ++  responses
