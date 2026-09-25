@@ -319,8 +319,6 @@ changing them.
 
 - **`roll` or `weld` over an untyped literal list mull-grows.** Cast it
   (`` `(list entry)`~[…] ``) or weld through a dry gate.
-- **`?=(%a -.(expr))` and `*mold(field x)` don't parse.** `?=` needs a
-  wing and a bunt can't take changes: bind the value with `=/` first.
 
 ## Not built yet
 
