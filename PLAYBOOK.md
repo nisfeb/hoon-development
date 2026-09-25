@@ -239,12 +239,30 @@ order of value per hour. Auspex took the first two on 2026-09-25
      fetches `+code` over `conn.sock`, posts it on stdin (never in argv,
      never printed), keeps only the cookie, and refuses when the port
      answers as a different ship. Fake ships move ports on restart.
-3. **Drive the fibers.** A fiber is `$-(input output)` (`lib/nexus.hoon`),
-   the same shape as a spider strand, so a test can run one: feed it an
-   input, check the darts it emits, answer them, and repeat until `%done`
-   or `%fail`. That reaches the writer's ordering and the checks that live
-   only in fibers. It needs the nexus built on the test desk, which needs
-   `DIALECT=grubbery`.
+3. **Drive the fibers** with `hoon/fiber-test.hoon` (README, "Driving a
+   nexus's fibers"). A fiber is `$-(input output)`, so a test can run one
+   exactly as the runtime does. To get there:
+   - **Build the nexus on the test desk.** Put it in `LIBS` with
+     `DIALECT=grubbery`; put the faces grubbery gives every nexus that it
+     uses in `PRELUDE` (count them: auspex needed `tarball nexus loader
+     io=fiberio http-utils`), and the libs behind them in `SHIP_FILES`
+     from `%grubbery`. Its web-client files arrive as relative `/<`
+     imports, and those need their marks (`html js json svg`).
+   - **Enter through `+on-file`**, like grubbery: `((on-file:app rail blot)
+     ~)` is the grub's process, and its starting state is whatever that
+     grub holds. For a request grub that is `[src inbound-request]`, which
+     `+request` builds.
+   - **Assert what the fiber did:** the pokes it sent (the writer's actions,
+     by mark) and the response it gave. How it did it is not the contract.
+   - **Answer like grubbery answers.** Every bowl read gets a reply *and*
+     an ack; answering with only the reply leaves `take-bowl` waiting
+     forever for the ack, and the run stops `%wait` after one dart. When a
+     run stalls, print each step's input kind and verb: the stall is the
+     step whose input it wanted and never got.
+   - Mutating the nexus rebuilds it per mutant (about 20 s each on
+     auspex), so mutate by arm with `--only`: the route handlers you
+     tested, and the router, whose survivors are exactly the routes no
+     fiber test reaches yet.
 
 ## Traps in building the runner
 
