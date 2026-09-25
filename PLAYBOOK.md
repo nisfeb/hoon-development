@@ -125,6 +125,11 @@ with the reason, never as equivalent, since output can differ:
   spelling would.
 - **A sort comparator on ties the output never promises to order.**
 
+`--since` names a line's arm by the nearest arm above it, so code
+appended at the end of a core credits its first lines to the core's old
+last arm, which then shows up in the run. Drop it with `--only` when the
+diff did not touch it.
+
 On orrery's first `--since` run, 44 of 51 mutants survived: 20 real gaps,
 20 accepted and 4 equivalent. Code written in a
 fix pass arrives without its boundary tests, so run `--since <rev>` right
@@ -197,9 +202,17 @@ app is a couple of hundred commits.
   fault: 0`, a fault at address 0, outside the loom. After `~nec`'s
   restart, `|mass` showed 617 MB marked of 2 GB, and three commits of a
   6,200-line lib added only about 16 MB. The mutant running at the time
-  only flipped a comparison. The cause is open. To size the risk on your
-  ship, read `total marked:` from `|mass` before and after a few
-  mutants.
+  only flipped a comparison. `~nec` died the same way again that
+  afternoon (`external fault: 0x10`), 37 mutants after a meld that had
+  freed 562 MB, on a harmless mutant. So neither a fresh meld nor a count
+  of commits predicts it (10, about 110 and 37 commits between deaths).
+  The cause is open; the common factor is vere 4.6 under the kit's
+  steady socket traffic, a commit and a build every few seconds. To size
+  the risk on your ship, read `total marked:` from `|mass` before and
+  after a few mutants.
+- **A batch of passes must stop at the first dead ship.** A script that
+  runs one `hoon-mutate.py` pass after another should check the first's
+  output for "stopped answering" before starting the next.
 
 - **Never type into a dojo someone may be using.** `|new-desk` and `|mount`
   are the owner's to run: if the pane shows input you did not send (a
@@ -249,6 +262,36 @@ order of value per hour. Auspex took the first two on 2026-09-25
    - A moved arm may use a lib from grubbery's own subject (`sut` in
      `app/grubbery.hoon`: `json-utils`, `html-utils`, ...). Put it in
      `PRELUDE` and fetch the real one with `SHIP_FILES`.
+   - **Then lift the decisions out of the fibers.** The closed pure set is
+     usually small: on orrery it was 21 arms of 238, about 280 of 5,600
+     lines, while the rules the business depends on sat inside fibers,
+     between a read and a write. Leave the fiber its reads and writes,
+     and move each decision into a pure arm that takes what was read:
+     - A refusal becomes `(unit [code=@ud why=@t])`, and the fiber sends
+       it: `?^  refused  (send-err eyre-id code.u.refused why.u.refused)`.
+       Keep the checks in their old order, so the same request gets the
+       same error.
+     - A router's `?:` chain becomes a table in the lib, answering a tag
+       and who may take the route (`%own`, `%writes`, `%any`), and the
+       nexus dispatches on the tag with `?+`. The access table is then
+       testable, and a new route can't be added without an access. Write
+       a script that generates the table and the nexus's dispatch from
+       the old chain, so no row is retyped, and generate the test's
+       expected table from the lib the same way.
+     - Look for the same rule written out more than once. Orrery had the
+       chat and mail readers' sifts, three copies of the owner's-timezone
+       fallback, and six of "today's count from the record": each became
+       one arm.
+     - When a lifted block took a binding the fiber still uses, the
+       nexus fails `-find.<face>`, one ship rebuild later. Before
+       staging, search the rest of the arm for the face in every form,
+       `s+day` included, not just `(day` and ` day `.
+     - Orrery moved 21 arms and 5 molds, and lifted 37 arms. A route
+       capture of 68 answers (every read route as the owner, a writing
+       key and a read-only key, plus every refusal the router makes) came
+       back identical, apart from timestamps and the passes that ran again
+       when the nexus reloaded. Mint the capture's keys before the first
+       capture, or their last-used stamps differ too.
 2. **A route script on a live dev ship.** Drive every route the clients
    use, the way they use them, including every refusal the API promises.
    This is the only layer that sees wiring: a route pointed at the wrong
