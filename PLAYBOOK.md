@@ -365,7 +365,8 @@ grubbery re-offers every held poke on each step.
    `%fail` with a marker tang, and on restart treat that tang as "not a
    crash". Never `%skip` them. `rise-wait` takes the first poke as its
    restart signal and drops its payload, so a real poke arriving then is
-   lost.
+   lost. And a fiber nobody pokes (a sync loop, a tick, an HTTP
+   dispatcher) stays down under `rise-wait` until a reload.
 4. **Everything that runs at start must be total over old data.** Wrap
    every read of stored state in `mole` with a fallback. Never apply
    `need`, `snag`, `got:by`, `;;` or `!<` to a stored noun without one.
