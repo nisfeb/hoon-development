@@ -422,6 +422,37 @@ grubbery re-offers every held poke on each step.
   before sending ^C, because ^C rolls back whatever event it interrupts,
   and on a shared ship that may be someone else's write.
 
+What orrery's run of 7 and 8 added (2026-09-25):
+
+- **Test on the stock kernel.** A grubbery build that parks a fiber whose
+  dart was refused (a kernel-side guard) acts before the app's own crash
+  handler, so on such a kernel test 8 proves only the kernel. Check which
+  one acted: the app's own messages and its `rise.json`, or a grub bang
+  saying "fiber parked: a dart was refused by the weir".
+- **Refusing behn or bowl.sig only tests parking.** To test the back-off
+  itself, refuse a road that leaves the clock and the timer alone, and
+  make a fiber use it: with `/sys/iris/` refused, a forced model call
+  crashes the generator, which then waits 1, 2 and 4 minutes, printing
+  "again (3 times running)" on the third, and comes back each time.
+- **Know when a poke should be refused.** Only a fiber parked in its wait
+  refuses. A poke that lands during a settle or a pass is taken, and may
+  be what starts the pass that crashes, so it answers ok.
+- **Porting `+rise-later` brings its marks.** `+soft-now` names `%bowl-req`
+  and `%time`; a guest desk must carry `mar/bowl-req.hoon` and
+  `mar/time.hoon`, or its closure check fails.
+- **Fibers that crash together share one record.** With a refused weir
+  every fiber crashes at once, each writes `rise.json` back from what it
+  read, and some rows are lost: those fibers' counts restart at 1. They
+  still wait; a grub per fiber would end it.
+- **A kernel reload drops staged code.** Code written into a desk's tree
+  with `write-text`, not committed to the desk's source, is replaced when
+  grubbery reloads. After someone else's kernel commit, check the code
+  that runs by a route whose answer changed, not by the version route.
+- **Feed the upgrade test through the old code's own routes**: settings
+  of the wrong types, inbox items with odd fields, values at the size
+  caps, actions with payloads of odd shapes. Orrery's
+  `scripts/upgrade-seed.py` and `scripts/ship-watch.py` are the pair.
+
 **If a ship is spinning,** press ^C in its dojo (with tmux:
 `tmux send-keys -t <pane> C-c`); `kill -INT` on the worker does nothing.
 Then remove the trigger straight away: approve the app's permits, or
