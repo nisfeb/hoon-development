@@ -132,9 +132,11 @@ after the change.
   inside a `weld`). Cast: `` `tape`(zing `(list tape)`(reap n "é")) ``.
 - **`%+  expect  !>` is wrong**: `expect` takes one vase. Write
   `(expect !>(…))`.
-- **`?=(%a -.(expr))` and `*mold(field x)` do not parse**: `?=` needs a
-  wing, and a bunt takes no changes. Bind the value with `=/` first.
-  (From auspex.)
+- **`*mold(field x)` does not parse**: a bunt takes no changes. Bind it
+  with `=/` first, then change the face. (`?=` needing a wing is under
+  "Writing the missing test".)
+- **`roll` or `weld` over an untyped literal list mull-grows.** Cast it
+  (`` `(list entry)`~[…] ``) or weld through a dry gate.
 - **Before trusting a count, check what a structure really holds.** A
   day span puts both its edges in the calendar's index, so a year of
   dates is two keys, not one. The first run of a new suite is as likely to
@@ -314,11 +316,6 @@ changing them.
   runner decodes it into text.
 - **Name sites by `+$` and `+*` as well as `++`**, or a default inside a
   mold is credited to the next arm.
-
-## Writing Hoon tests: traps
-
-- **`roll` or `weld` over an untyped literal list mull-grows.** Cast it
-  (`` `(list entry)`~[…] ``) or weld through a dry gate.
 
 ## Not built yet
 
