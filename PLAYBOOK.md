@@ -225,6 +225,20 @@ app is a couple of hundred commits.
   afternoon (`external fault: 0x10`), 37 mutants after a meld that had
   freed 562 MB, on a harmless mutant. So neither a fresh meld nor a count
   of commits predicts it (10, about 110 and 37 commits between deaths).
+  `~feb` (default loom) died the same way on 2026-09-26, and **twice on
+  the same mutant**: lattice-clip's `+parse-num` with `(gte c '0')`
+  dropped, so `(sub c '0')` underflows on any byte below `'0'`. So at
+  least one trigger is a mutant, not the ship's history. When a ship
+  dies, note the mutant, and rerun it alone before blaming vere.
+  Its third death that day came on lattice-md's `+block-start`
+  `gth`->`gte`: the worker sat at 100% CPU (a spinning mutant), then
+  segfaulted before the runner's timeout sent its ^C. A mutant that
+  loops can kill the ship, not only park it.
+  The fourth death followed the same shape: `+rb` spun 228 s, took the
+  ^C, and 60 mutants later another `+rb` mutant killed the ship. Set
+  `MUTANT_T` near a few honest runs (30 s where a mutant takes 7), and
+  once an arm spins, move on without its other mutants.
+  With `MUTANT_T=30`, lattice's next pass took two spins and lived.
   The cause is open; the common factor is vere 4.6 under the kit's
   steady socket traffic, a commit and a build every few seconds. To size
   the risk on your ship, read `total marked:` from `|mass` before and

@@ -367,7 +367,9 @@ def main():
             put_lib(a.pier, src, dest, text)
             last = (src, dest)
             t0 = time.time()
-            r = run(a.pier, {'NOSYNC': '1', 'TEST_T': '120'})
+            # MUTANT_T: seconds before a mutant counts as spinning. A spin can
+            # kill the ship before 120 s, so set it near a few honest runs
+            r = run(a.pier, {'NOSYNC': '1', 'TEST_T': os.environ.get('MUTANT_T', '120')})
             if r.returncode == 4:  # no answer: the ship is down, stop here
                 print(f'[{i}/{len(todo)}] the ship stopped answering during {lib}:{line} +{arm} {what}; '
                       'results from here are void', flush=True)

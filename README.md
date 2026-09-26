@@ -108,7 +108,9 @@ mutants, and `--since HEAD` after one review pass was 428.
 | 3 | a lib did not build (named). The compiler's message is only on the ship's terminal: clay slogs it and answers `~`. |
 | 4 | the ship did not answer. This is never a test verdict. |
 
-`hoon-mutate.py` needs about 10 s **and one commit** per mutant (more for
+`MUTANT_T=<s>` sets how long a mutant may run before it counts as a spin
+(default 120). A spin can kill the ship sooner, so set it near a few
+honest runs. `hoon-mutate.py` needs about 10 s **and one commit** per mutant (more for
 a big lib: each mutant rebuilds the whole lib and every test file, so
 orrery's 6,200 lines take about 16 s, and 15 to 60 s on a busy host), and every
 commit costs the ship loom. Size a run with `--list` first, and run long
