@@ -250,6 +250,25 @@ app is a couple of hundred commits.
   steady socket traffic, a commit and a build every few seconds. To size
   the risk on your ship, read `total marked:` from `|mass` before and
   after a few mutants.
+- **A killed ship can come back with a corrupt snapshot.** On ecash
+  (2026-09-28) `+powmod` with its `?:` flipped (a loop that never ends)
+  segfaulted vere 4.6 on the first mutant of a branch pass, and the
+  restart failed with `loom: checkpoint version mismatch`. The event log
+  was fine: move `<pier>/.urb/chk/image.bin` aside and run `vere play
+  <pier>`, which replays from boot (about 20 minutes for two hours of
+  kit traffic), then start the ship. Only on a ship that is yours to
+  restart. A loop that ends on a numeric test (`=(0 exp)`, a counter)
+  is the shape to leave out of branch passes.
+- **Some mutants leave a live ship "not answering".** On ecash
+  (2026-09-28) `+jac-to-affine` and `+jac-dbl` with a branch flipped made
+  nearly every test crash deep inside a 257-step loop. The ship ran the
+  suite (its slogs printed), then logged `newt: write canceled` and never
+  delivered the report, so `hoon-test.sh` exited 4 in 16 s and the
+  runner stopped the pass. It reproduces by hand; the ship stays healthy,
+  and a clean run passes right after. The tests did catch the mutant, so
+  count it killed, but check the ship with a clean run before trusting
+  that. Running a long pass one arm per `--only` call, with a clean run
+  after any arm that ends this way, lets the pass go on.
 - **A batch of passes must stop at the first dead ship.** A script that
   runs one `hoon-mutate.py` pass after another should check the first's
   output for "stopped answering" before starting the next.
@@ -558,6 +577,17 @@ changing them.
   Write `(trip 10)`.
 - **A product that is itself `[%leaf tape]` arrives bare** (`%leaf 79 75 …
   0`, no brackets), unlike a failed thread's leaf. The report decodes both.
+- **vere 4.3 keeps conn.sock open after it answers** (4.6 closes it). socat
+  then waits out its whole idle timeout, `T` (60 s by default), on every
+  call: a hash poll, a commit, the test run. A run that takes 10 s on a
+  4.6 ship took 4.5 minutes on a 4.3 one, and with `T=900` it looked hung
+  while the ship sat idle. On a 4.3 ship set `T` to a few seconds and
+  `TEST_T` just above the suites' real run time, or use a 4.6 ship
+  (ecash, 2026-09-28).
+- **A pier path over ~100 characters can't be reached.** A Unix socket
+  path is limited to 108 bytes, so `<pier>/.urb/conn.sock` under a long
+  scratch directory fails to connect though vere listens. Point the kit
+  at a short symlink to the pier.
 - **The commit lands after the poke acks.** The runner polls `/cz/<desk>`
   until the hash moves, and skips the commit when nothing changed, or it
   would wait forever.
