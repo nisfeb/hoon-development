@@ -250,6 +250,14 @@ app is a couple of hundred commits.
   a spinning mutant can take the ship down: interrupt the spin in the dojo
   (`DOJO_PANE`) rather than relying on the timeout. Found on the MUD's dev
   ship, 2026-10-08, after two such crashes.
+- **Keep a thread's product small.** A khan thread that returned a
+  200,000-character `[%leaf tape]` over conn.sock hung the ship for 25
+  minutes on vere 4.6: the worker finished, but the main process sat at
+  100 % CPU handling the reply, ignoring SIGTERM, and only a restart (its
+  events were already committed, so nothing was lost) cleared it. SIGINT to
+  the worker does not help in that state. Return compact nouns or a few
+  short lines, and write bulk output to a file on the desk's mount instead.
+  (MUD dev ship, 2026-10-08.)
 - **A crash is not always a full loom.** `~wex` (`--loom 33`) and `~nec`
   (the default 2 GB) both died during kit runs with `loom: external
   fault: 0`, a fault at address 0, outside the loom. After `~nec`'s
