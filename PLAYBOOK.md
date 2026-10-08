@@ -258,6 +258,10 @@ app is a couple of hundred commits.
   the worker does not help in that state. Return compact nouns or a few
   short lines, and write bulk output to a file on the desk's mount instead.
   (MUD dev ship, 2026-10-08.)
+- **`vere eval --cue` truncates at 64 KiB into a pipe.** The kit's runner
+  now cues into a temporary file and reads it back, so a long report (or a
+  big failure trace) is never cut off silently. Seen by the MUD's balance
+  simulator, 2026-10-08.
 - **A crash is not always a full loom.** `~wex` (`--loom 33`) and `~nec`
   (the default 2 GB) both died during kit runs with `loom: external
   fault: 0`, a fault at address 0, outside the loom. After `~nec`'s
