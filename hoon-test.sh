@@ -85,7 +85,7 @@ ted() {
   local hoon out; hoon=$(sed ':a;N;$!ba;s/\n/  /g')
   out=$(printf '%s\n' "[0 %fyrd [%base %khan-eval %noun [%ted-eval '$hoon']]]" |
     "$VERE" eval --jam -n 2>/dev/null |
-    socat -T "${T:-60}" -,ignoreeof UNIX-CONNECT:"$sock" 2>/dev/null |
+    socat -T "${T:-600}" -,ignoreeof UNIX-CONNECT:"$sock" 2>/dev/null |
     "$VERE" eval --cue -n 2>/dev/null | tail -1 |
     sed -E 's/^\[0 %avow 0 %noun (.*)\]$/\1/' |
     # a failed thread's tang arrives as [%leaf <bytes> 0]: make it text

@@ -239,6 +239,17 @@ app is a couple of hundred commits.
   2026-09-25, `~nec`'s vere process was still listed while the ship was
   dying, and an agent read it as slow. The runner now names the mutant
   that was running.
+- **Never let a conn.sock client hang up before its answer.** On vere 4.6 a
+  client that closes the socket while its khan thread is still queued or
+  running makes the king segfault writing the reply: the log shows `newt:
+  write failed broken pipe`, then `loom: external fault` in
+  `u3_king_commence`, whatever the loom size. A busy ship (a big desk
+  commit or build ahead in the queue) makes short timeouts dangerous, so
+  the kit's default socket timeout is now 600 s and `ship-cookie.sh` waits
+  300 s. A `MUTANT_T` expiry closes the socket the same way, which is how
+  a spinning mutant can take the ship down: interrupt the spin in the dojo
+  (`DOJO_PANE`) rather than relying on the timeout. Found on the MUD's dev
+  ship, 2026-10-08, after two such crashes.
 - **A crash is not always a full loom.** `~wex` (`--loom 33`) and `~nec`
   (the default 2 GB) both died during kit runs with `loom: external
   fault: 0`, a fault at address 0, outside the loom. After `~nec`'s
