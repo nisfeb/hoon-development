@@ -160,6 +160,29 @@ after the change.
   `authenticated` is `%.y`, so every request in a test looked like the
   owner's and an auth check passed everything. Set each flag the arm
   reads. The mutant on the auth check is what showed it (calendar).
+- **`*mold` from a `/-` sur does not always bunt to that type in a test
+  file.** On the MUD, `*room` resolved to a gate's type (its bunt had no
+  `id`) and the nest-fail named a gate. Build the value through the lib's
+  own parser (`parse-world-json` on a small JSON object) or bind the mold
+  first (`=/  r=room  …`).
+- **`face.arm` wings do not resolve on arms**, only on legs: `instances.parsed`
+  and `p.area-json` fail when `parsed`/`area-json` are arms. Use `face:arm`,
+  or bind the arm's product with `=/` and then take the face.
+- **`expect-eq`'s nest check runs both ways in practice.** A bare constant
+  (`%locked`) passed against a door-state fork where the ``!>(`@tas`%locked)``
+  cast failed; conversely a `@tas` actual needs a cast on the expected
+  side. When a cast fails one way, try the other.
+- **`levy` over an untyped literal list mull-grows**, like `roll`/`weld`:
+  cast it (`` `(list @)`~[1 2 3] ``).
+- **`zing` over nested `turn`s fuse-loops**: cast each layer
+  (`^-  (list (list @ud))` on the inner `turn`, `` `(list @ud)` `` on the
+  result) before the `zing`.
+- **A red "known bug" test blocks every mutation run** ("the suites fail on
+  the clean libs"). Keep the test but rename its arm off `test-` until the
+  bug is fixed, then restore it; the mutants it covers are provable only
+  then. (MUD instances, 2026-10-07: three generator bugs found by the first
+  suite.)
+
 ## Writing the missing test
 
 - **Put it in the test that already owns the rule.** Add a new test only
