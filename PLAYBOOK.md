@@ -262,6 +262,12 @@ app is a couple of hundred commits.
   now cues into a temporary file and reads it back, so a long report (or a
   big failure trace) is never cut off silently. Seen by the MUD's balance
   simulator, 2026-10-08.
+- **Some sur type names resolve to lull's in a test file.** A test that
+  imports an app's sur with `/-  *app` and the kit with `/+  *test` still
+  sees lull's `room` and `shop` (the Gall and Eyre types) first, so
+  `=/  r=room  …` checks against the wrong type and fails with a confusing
+  nest error. Leave such values unannotated, or build them through the
+  app's own parser. Seen in the MUD's travel tests, 2026-10-09.
 - **A crash is not always a full loom.** `~wex` (`--loom 33`) and `~nec`
   (the default 2 GB) both died during kit runs with `loom: external
   fault: 0`, a fault at address 0, outside the loom. After `~nec`'s
