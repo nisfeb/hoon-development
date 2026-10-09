@@ -274,6 +274,13 @@ app is a couple of hundred commits.
   whole suites missing. The runner now compares the suites on disk with the
   report and exits 2 ("suites that did not run: …") when one is absent.
   Rerun; if it persists, the desk is not taking the sync. (MUD, 2026-10-09.)
+- **A loop-free arm can still spin through its callers.** Excluding arms
+  that contain `|-` is not enough: a branch mutant in a sort comparator
+  (no loop of its own) spun the arms that loop over its order, the runner's
+  MUTANT_T expired, the socket closed, and vere 4.6 segfaulted in
+  u3_king_commence. Exclude comparators and other arms whose callers loop,
+  or mutate on a ship with a dojo pane to interrupt the spin. (MUD,
+  2026-10-09.)
 - **A crash is not always a full loom.** `~wex` (`--loom 33`) and `~nec`
   (the default 2 GB) both died during kit runs with `loom: external
   fault: 0`, a fault at address 0, outside the loom. After `~nec`'s
