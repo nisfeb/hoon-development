@@ -238,4 +238,16 @@ passed=$(grep -c '^OK ' <<<"$report" || true)
 failed=$(grep -c '^\(FAILED\|CRASHED\)' <<<"$report" || true)
 if [[ "$failed" -gt 0 ]]; then echo "hoon tests FAILED: $failed failed, $passed passed"; exit 1; fi
 if [[ "$passed" -eq 0 ]]; then echo "no tests ran: $report"; exit 2; fi
+# A full run must have run every suite on disk. The thread lists the desk's
+# own tests/lib, so a run that starts before a sync's new files have landed
+# (or anything else that skips a file) would otherwise read as a pass with
+# whole suites missing (seen: "passed: 229" with three suites absent).
+if [[ $# -eq 0 ]]; then
+  missing=""
+  for f in "$root/$TESTS"/*.hoon; do
+    s=$(basename "$f" .hoon)
+    grep -q "/tests/lib/$s/" <<<"$report" || missing+=" $s"
+  done
+  if [[ -n "$missing" ]]; then echo "suites that did not run:$missing (rerun; if it persists, check the desk)"; exit 2; fi
+fi
 echo "hoon tests passed: $passed"

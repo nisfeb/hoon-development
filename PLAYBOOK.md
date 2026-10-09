@@ -268,6 +268,12 @@ app is a couple of hundred commits.
   `=/  r=room  …` checks against the wrong type and fails with a confusing
   nest error. Leave such values unannotated, or build them through the
   app's own parser. Seen in the MUD's travel tests, 2026-10-09.
+- **A full run fails if any suite on disk did not report.** The thread
+  lists the desk's own tests/lib, so a run that started before a sync's new
+  files landed once printed "hoon tests passed: 229" and exited 0 with three
+  whole suites missing. The runner now compares the suites on disk with the
+  report and exits 2 ("suites that did not run: …") when one is absent.
+  Rerun; if it persists, the desk is not taking the sync. (MUD, 2026-10-09.)
 - **A crash is not always a full loom.** `~wex` (`--loom 33`) and `~nec`
   (the default 2 GB) both died during kit runs with `loom: external
   fault: 0`, a fault at address 0, outside the loom. After `~nec`'s
