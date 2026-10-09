@@ -245,8 +245,9 @@ app is a couple of hundred commits.
   write failed broken pipe`, then `loom: external fault` in
   `u3_king_commence`, whatever the loom size. A busy ship (a big desk
   commit or build ahead in the queue) makes short timeouts dangerous, so
-  the kit's default socket timeout is now 600 s and `ship-cookie.sh` waits
-  300 s. A `MUTANT_T` expiry closes the socket the same way, which is how
+  the kit's default socket timeout is now 600 s, and so is `ship-cookie.sh`'s
+  (300 s was not enough: a login during a 25-minute desk commit crashed
+  the ship, 2026-10-09). A `MUTANT_T` expiry closes the socket the same way, which is how
   a spinning mutant can take the ship down: interrupt the spin in the dojo
   (`DOJO_PANE`) rather than relying on the timeout. Found on the MUD's dev
   ship, 2026-10-08, after two such crashes.
