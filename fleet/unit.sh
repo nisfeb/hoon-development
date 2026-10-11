@@ -190,6 +190,10 @@ fails "archive protected" 'echo y | cmd_archive "$T/precious"'
 sleep 0.5
 fails "archive a running pier" 'echo y | cmd_archive "$T/old/yyy"'
 
+# --- ls ---
+ok "ls lists sets" 'cmd_ls | grep "^pair"'
+ok "ls shows claims" 'cmd_claim solo alice && cmd_ls | grep "^solo" | grep -q alice'
+
 # --- summary ---
 echo "unit: $pass passed, $fail failed"
 (( fail == 0 ))

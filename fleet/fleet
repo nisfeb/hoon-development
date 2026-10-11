@@ -153,7 +153,7 @@ probe_ship() { # set ship
   local pier vere
   pier=$(ship_pier "$1" "$2"); vere=$(kernel_field "$(set_kernel "$1")" 2)
   [[ -S $pier/.urb/conn.sock ]] || return 1
-  khan "$vere" "$pier" '=/  m  (strand ,vase)  ;<  =bowl  bind:m  get-bowl  (pure:m !>(our.bowl))' | grep -q "~$2\b"
+  khan "$vere" "$pier" '=/  m  (strand ,vase)  ;<  =bowl  bind:m  get-bowl  (pure:m !>(=(our.bowl ~'"$2"')))' | grep -q 'noun 0\]'
 }
 wait_ready() { # set ship
   local i
@@ -272,7 +272,7 @@ link_set() { # set
     ok=1
     for a in $ships; do for b in $ships; do
       [[ $a == "$b" ]] && continue
-      khan "$v" "$(ship_pier "$1" "$a")" "=/  m  (strand ,vase)  ;<  p=(map ship ?(%alien %known))  bind:m  (scry (map ship ?(%alien %known)) /ax//peers)  (pure:m !>((~(get by p) ~$b)))" | grep -q known || ok=0
+      khan "$v" "$(ship_pier "$1" "$a")" "=/  m  (strand ,vase)  ;<  p=(map ship ?(%alien %known))  bind:m  (scry (map ship ?(%alien %known)) /ax//peers)  (pure:m !>(=([~ %known] (~(get by p) ~$b))))" | grep -q 'noun 0\]' || ok=0
     done; done
     (( ok )) && return 0
     sleep 5
@@ -345,6 +345,22 @@ cmd_archive() { # pier
     rm -rf "$pier" || die "could not fully delete $pier"
     say "deleted $pier"
   else say "kept $pier"; fi
+}
+
+cmd_ls() {
+  local set s p st ships du claim
+  printf '%-12s %-10s %-6s %-8s %s\n' SET KERNEL PORT DISK "SHIPS (CLAIM)"
+  for set in $(conf sets.conf | awk '{print $1}'); do
+    ships=
+    for s in $(set_ships "$set"); do
+      p=$(ship_pier "$set" "$s")
+      if [[ -n $(king_pid "$p") ]]; then st=up; elif [[ -d $p ]]; then st=down; else st=none; fi
+      ships+="~$s:$st "
+    done
+    du=$(du -sch $(for s in $(set_ships "$set"); do p=$(ship_pier "$set" "$s"); [[ -d $p ]] && echo "$p"; done) /dev/null 2>/dev/null | tail -1 | cut -f1)
+    claim=$(cat "$FLEET_HOME/claims/$set" 2>/dev/null || true)
+    printf '%-12s %-10s %-6s %-8s %s%s\n' "$set" "$(set_kernel "$set")" "$(set_port "$set")" "$du" "$ships" "${claim:+($claim)}"
+  done
 }
 
 # --- main ---
