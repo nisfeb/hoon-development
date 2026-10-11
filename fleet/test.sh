@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test.sh: fleet's whole lifecycle on two real throwaway fake ships.
-# Takes 5 to 10 minutes, mostly the boot. Needs the stock kernel in
+# Takes 10 to 15 minutes, mostly the boot. Needs the stock kernel in
 # kernels.conf. FLEET_TEST_SHIPS picks the names (default: dem ret).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -28,6 +28,14 @@ reads() { # value: poll until the file holds it
 step() { echo "== $*"; }
 
 step "golden (boots ${ships[*]} and links them)"; "$F" golden e2e
+# every command must also work on a stopped set
+step "down"; "$F" down e2e
+step "reset a stopped set to golden"; "$F" reset e2e
+step "down"; "$F" down e2e
+step "snap b while stopped"; "$F" snap e2e b
+step "chop while stopped"; "$F" chop e2e
+step "down a stopped set"; "$F" down e2e
+step "up"; "$F" up e2e
 step "ls"; "$F" ls
 step "write v1"; write v1; reads v1
 step "snap a"; "$F" snap e2e a
