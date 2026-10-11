@@ -159,6 +159,12 @@ ok "golden snapshot" '[[ -f $(snap_path pair golden) ]]'
 ok "golden leaves set running" 'set_running pair'
 fails "golden refuses existing piers" 'cmd_golden pair'
 ok "down" 'cmd_down pair'
+# a golden that fails to link stops its ships and leaves no snapshot
+rm -rf "$FLEET_HOME/piers/aaa" "$FLEET_HOME/piers/bbb" "$FLEET_HOME/snaps/pair"
+fails "golden whose link fails" 'link_set() { return 1; }; cmd_golden pair'
+ok "failed golden stopped its ships" '! set_running pair'
+ok "failed golden wrote no snapshot" '[[ ! -f $(snap_path pair golden) ]]'
+rm -rf "$FLEET_HOME/piers/aaa" "$FLEET_HOME/piers/bbb"
 
 # --- summary ---
 echo "unit: $pass passed, $fail failed"

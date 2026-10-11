@@ -282,11 +282,18 @@ link_set() { # set
 cmd_golden() { # set
   local s
   need_set "$1"; take_lock "$1"; check_claim "$1"; check_disk
-  for s in $(set_ships "$1"); do [[ ! -e $(ship_pier "$1" "$s") ]] || die "$(ship_pier "$1" "$s") exists; use fleet reset $1, or archive it first"; done
+  for s in $(set_ships "$1"); do [[ ! -e $(ship_pier "$1" "$s") ]] || die "$(ship_pier "$1" "$s") exists; use fleet reset $1 if the set has a golden snapshot, otherwise fleet archive $(ship_pier "$1" "$s") first"; done
   say "booting set $1 from its pill; this takes several minutes"
-  for s in $(set_ships "$1"); do start_ship "$1" "$s" 1; done
-  for s in $(set_ships "$1"); do wait_ready "$1" "$s"; done
-  link_set "$1"
+  if ! ( for s in $(set_ships "$1"); do start_ship "$1" "$s" 1; done
+         for s in $(set_ships "$1"); do wait_ready "$1" "$s"; done
+         link_set "$1" ); then
+    # ships golden started have pidfiles, so down_set stops them without asking;
+    # stdin is /dev/null, so a ship fleet did not start is never stopped here
+    ( down_set "$1" ) </dev/null || true
+    partial=
+    for s in $(set_ships "$1"); do partial+=" $(ship_pier "$1" "$s")"; done
+    die "golden of set $1 failed; partial piers left at$partial; remove them with fleet archive <pier> (or by hand) and run fleet golden $1 again"
+  fi
   down_set "$1"; compact_set "$1"; write_snap "$1" golden
   up_set "$1"
   say "set $1 is up with a golden snapshot"
