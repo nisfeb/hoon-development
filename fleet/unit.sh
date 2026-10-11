@@ -4,6 +4,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 T=$(mktemp -d)
 export FLEET_HOME=$T/home FLEET_CONF=$T/conf FLEET_SESSION=fleet-unit-$$
+export TMUX_TMPDIR=$T/tmux   # private tmux server, so the first start happens under our lock
 export FLEET_STOP_WAIT=3 FLEET_READY_WAIT=10 FLEET_MIN_FREE_GB=0
 cleanup() {
   tmux kill-session -t "$FLEET_SESSION" 2>/dev/null || true
@@ -11,7 +12,7 @@ cleanup() {
   rm -rf "$T"
 }
 trap cleanup EXIT
-mkdir -p "$FLEET_CONF" "$T/elsewhere"
+mkdir -p "$FLEET_CONF" "$T/elsewhere" "$T/tmux"
 cat > "$FLEET_CONF/kernels.conf" <<EOT
 # name  vere  pill  loom
 stub  $here/t/vere-stub  -  31
@@ -64,6 +65,31 @@ ok "unprotected pier" 'check_protected "$T/x/zzz"'
 ok "confirm y" 'echo y | confirm "go?"'
 fails "confirm n" 'echo n | confirm "go?"'
 fails "confirm on EOF" 'confirm "go?" </dev/null'
+
+# --- processes ---
+ok "boot a ship" 'take_lock pair && start_ship pair aaa 1 && wait_ready pair aaa'
+ok "pidfile matches king" '[[ $(king_pid "$(ship_pier pair aaa)") == $(<"$(pidfile aaa)") ]]'
+ok "start is idempotent" 'start_ship pair aaa'
+ok "down stops it" 'down_set pair && [[ -z $(king_pid "$(ship_pier pair aaa)") ]]'
+fails "start without a pier" 'start_ship pair bbb'
+ok "up boots nothing new but starts existing" 'start_ship pair bbb 1 && wait_ready pair bbb && down_set pair && cmd_up pair && set_running pair'
+ok "down the pair" 'cmd_down pair && ! set_running pair'
+ok "lock not leaked to tmux" 'take_lock pair'
+# a ship fleet did not start: found through /proc, stopped only on y
+mkdir -p "$T/elsewhere"
+( cd "$T/elsewhere" && exec "$here/t/vere-stub" ccc ) &
+sleep 0.5
+ok "foreign king found" '[[ -n $(king_pid "$T/elsewhere/ccc") ]]'
+fails "foreign ship, answer n" 'echo n | down_set solo'
+ok "still running after n" '[[ -n $(king_pid "$T/elsewhere/ccc") ]]'
+ok "foreign ship, answer y" 'echo y | down_set solo && [[ -z $(king_pid "$T/elsewhere/ccc") ]]'
+# a ship that ignores SIGTERM is left running and the stop fails
+( cd "$T/elsewhere" && STUB_IGNORE_TERM=1 exec "$here/t/vere-stub" ccc ) &
+stubborn=$!
+sleep 0.5
+fails "stubborn ship" 'echo y | down_set solo'
+ok "stubborn ship left running" 'kill -0 $stubborn'
+kill -9 "$stubborn" 2>/dev/null || true   # test cleanup only; fleet never does this
 
 # --- summary ---
 echo "unit: $pass passed, $fail failed"

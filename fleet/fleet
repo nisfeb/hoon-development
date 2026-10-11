@@ -79,6 +79,94 @@ confirm() { # prompt; true only for y or Y on stdin
 cmd_claim() { need_set "$1"; mkdir -p "$FLEET_HOME/claims"; echo "${2:?claim needs a name}" > "$FLEET_HOME/claims/$1"; }
 cmd_release() { need_set "$1"; rm -f "$FLEET_HOME/claims/$1"; }
 
+pidfile() { echo "$FLEET_HOME/run/$1.pid"; }
+king_pid() { # pier -> pid of the vere king serving it, or nothing
+  local pier f pid d cwd x p a=()
+  pier=$(realpath -m "$1"); f=$(pidfile "$(basename "$pier")")
+  if [[ -f $f ]]; then
+    pid=$(<"$f")
+    if kill -0 "$pid" 2>/dev/null && grep -qa vere "/proc/$pid/cmdline"; then echo "$pid"; return; fi
+  fi
+  # ponytail: linear /proc scan, fine for a desktop's few hundred processes
+  for d in /proc/[0-9]*; do
+    mapfile -d '' -t a < "$d/cmdline" 2>/dev/null || continue
+    [[ ${a[0]:-} == */bash || ${a[0]:-} == bash ]] && a=("${a[@]:1}")   # script stand-in for vere
+    [[ ${a[0]:-} == *vere* && ${a[1]:-} != work ]] || continue
+    cwd=$(readlink "$d/cwd" 2>/dev/null) || continue
+    for x in "${a[@]:1}"; do
+      [[ $x == -* ]] && continue
+      [[ $x == /* ]] && p=$x || p=$cwd/$x
+      [[ $(realpath -m "$p") == "$pier" ]] && { echo "${d#/proc/}"; return; }
+    done
+  done
+}
+start_ship() { # set ship [boot]
+  local set=$1 ship=$2 boot=${3:-0} k pier vere pill loom port cmd
+  k=$(set_kernel "$set"); pier=$(ship_pier "$set" "$ship"); port=$(ship_port "$set" "$ship")
+  vere=$(kernel_field "$k" 2); pill=$(kernel_field "$k" 3); loom=$(kernel_field "$k" 4)
+  [[ $(basename "$pier") == "$ship" ]] || die "pier $pier must be named $ship"
+  [[ -z $(king_pid "$pier") ]] || { say "~$ship already running"; return 0; }
+  if (( boot )); then
+    [[ ! -e $pier ]] || die "$pier already exists"
+    cmd=$(printf '%q ' "$vere" -F "$ship" -c "$ship")
+    [[ $pill == - ]] || cmd+=$(printf -- '-B %q ' "$pill")
+  else
+    [[ -d $pier ]] || die "no pier at $pier (fleet golden $set, or fleet reset $set)"
+    cmd=$(printf '%q ' "$vere" "$ship")
+  fi
+  cmd+=$(printf -- '--http-port %q --loom %q' "$port" "$loom")
+  mkdir -p "$FLEET_HOME/run" "$(dirname "$pier")"
+  # 9>&- so the tmux server does not inherit (and hold forever) the set lock
+  tmux has-session -t "$FLEET_SESSION" 2>/dev/null || tmux new-session -d -s "$FLEET_SESSION" -n home 9>&-
+  tmux new-window -d -t "$FLEET_SESSION" -n "$ship" -c "$(dirname "$pier")" \
+    "echo \$\$ > $(printf %q "$(pidfile "$ship")"); exec nice -n 10 $cmd" 9>&-
+  say "started ~$ship on port $port"
+}
+stop_pier() { # pier; SIGTERM and wait, never SIGKILL
+  local pid i
+  pid=$(king_pid "$1"); [[ -n $pid ]] || return 0
+  kill -TERM "$pid"
+  for ((i = 0; i < STOP_WAIT; i++)); do
+    kill -0 "$pid" 2>/dev/null || { rm -f "$(pidfile "$(basename "$1")")"; return 0; }
+    sleep 1
+  done
+  die "$1 (pid $pid) did not stop within ${STOP_WAIT}s; left it running"
+}
+khan() { # vere pier hoon -> the thread's result, as vere prints it
+  local h=${3//\\/\\\\}
+  h=${h//\'/\\\'}
+  printf '%s\n' "[0 %fyrd [%base %khan-eval %noun [%ted-eval '$h']]]" |
+    "$1" eval --jam -n 2>/dev/null |
+    socat -T 20 -,ignoreeof UNIX-CONNECT:"$2/.urb/conn.sock" 2>/dev/null |
+    "$1" eval --cue -n 2>/dev/null | tail -1
+}
+probe_ship() { # set ship
+  local pier vere
+  pier=$(ship_pier "$1" "$2"); vere=$(kernel_field "$(set_kernel "$1")" 2)
+  [[ -S $pier/.urb/conn.sock ]] || return 1
+  khan "$vere" "$pier" '=/  m  (strand ,vase)  ;<  =bowl  bind:m  get-bowl  (pure:m !>(our.bowl))' | grep -q "~$2\b"
+}
+wait_ready() { # set ship
+  local i
+  for ((i = 0; i < READY_WAIT; i += 2)); do probe_ship "$1" "$2" && return 0; sleep 2; done
+  die "~$2 did not answer within ${READY_WAIT}s"
+}
+set_running() { local s; for s in $(set_ships "$1"); do [[ -n $(king_pid "$(ship_pier "$1" "$s")") ]] && return 0; done; return 1; }
+up_set() { local s; for s in $(set_ships "$1"); do start_ship "$1" "$s"; done; for s in $(set_ships "$1"); do wait_ready "$1" "$s"; done; }
+down_set() { # set; asks before stopping a ship fleet did not start
+  local s p pid f
+  for s in $(set_ships "$1"); do
+    p=$(ship_pier "$1" "$s"); pid=$(king_pid "$p"); f=$(pidfile "$s")
+    [[ -n $pid ]] || continue
+    if [[ ! -f $f || $(<"$f") != "$pid" ]]; then
+      confirm "~$s at $p (pid $pid) was not started by fleet. Stop it?" || die "left ~$s running"
+    fi
+    stop_pier "$p"
+  done
+}
+cmd_up() { need_set "$1"; take_lock "$1"; up_set "$1"; say "set $1 is up"; }
+cmd_down() { need_set "$1"; take_lock "$1"; check_claim "$1"; down_set "$1"; say "set $1 is down"; }
+
 # --- main ---
 usage() {
   cat >&2 <<'USAGE'
