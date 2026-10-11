@@ -107,6 +107,33 @@ ok "same-named ship at another pier" '[[ -z $(king_pid "$T/other/ccc") && -n $(k
 kill "$twin" 2>/dev/null || true
 wait "$twin" 2>/dev/null || true
 
+# --- snapshots ---
+marker() { echo "$2" > "$(ship_pier pair "$1")/marker"; }
+marker_is() { [[ $(<"$(ship_pier pair "$1")/marker") == "$2" ]]; }
+ok "piers exist" 'cmd_up pair'
+marker aaa v1; marker bbb v1
+ok "snap while running" 'cmd_snap pair base'
+ok "snapshot written" '[[ -f $(snap_path pair base) ]]'
+ok "compaction ran" 'grep -q meld "$(ship_pier pair aaa)/.stub-ops"'
+ok "snap restarts a running set" 'set_running pair'
+marker aaa v2; marker bbb v2
+ok "reset" 'cmd_reset pair base'
+ok "reset restored aaa" 'marker_is aaa v1'
+ok "reset restored bbb" 'marker_is bbb v1'
+ok "reset leaves set running" 'set_running pair'
+ok "no trash left" '[[ -z $(ls -A "$FLEET_HOME/piers/.trash" 2>/dev/null) ]]'
+fails "reset to a missing snapshot" 'cmd_reset pair nope'
+ok "missing snapshot touched nothing" 'marker_is aaa v1'
+marker aaa v3
+fails "reset whose ships never answer" 'probe_ship() { return 1; }; READY_WAIT=2; cmd_reset pair base'
+ok "failed reset put old piers back" 'marker_is aaa v3'
+ok "failed reset left no trash" '[[ -z $(ls -A "$FLEET_HOME/piers/.trash" 2>/dev/null) ]]'
+ok "claim" 'cmd_claim pair alice'
+fails "reset a set claimed by another" 'WHO=bob; cmd_reset pair base'
+ok "release" 'cmd_release pair'
+ok "chop" 'cmd_chop pair && [[ $(grep -c chop "$(ship_pier pair aaa)/.stub-ops") -ge 2 ]]'
+ok "down" 'cmd_down pair'
+
 # --- summary ---
 echo "unit: $pass passed, $fail failed"
 (( fail == 0 ))

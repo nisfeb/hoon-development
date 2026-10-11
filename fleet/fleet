@@ -176,6 +176,85 @@ down_set() { # set; asks before stopping a ship fleet did not start
 cmd_up() { need_set "$1"; take_lock "$1"; up_set "$1"; say "set $1 is up"; }
 cmd_down() { need_set "$1"; take_lock "$1"; check_claim "$1"; down_set "$1"; say "set $1 is down"; }
 
+# --- snapshots ---
+compact() { # vere pier; ship must be stopped
+  local op log=$FLEET_HOME/run/$(basename "$2").compact.log
+  mkdir -p "$FLEET_HOME/run"
+  for op in roll chop meld; do
+    "$1" "$op" "$2" </dev/null >>"$log" 2>&1 || die "vere $op failed on $2 (see $log)"
+  done
+}
+compact_set() { local s v; v=$(kernel_field "$(set_kernel "$1")" 2); for s in $(set_ships "$1"); do compact "$v" "$(ship_pier "$1" "$s")"; done; }
+snap_path() { echo "$FLEET_HOME/snaps/$1/$2.tar.zst"; }
+write_snap() { # set name; the set must be stopped
+  local out tmp s p args=()
+  out=$(snap_path "$1" "$2"); tmp=$out.part
+  mkdir -p "$(dirname "$out")"
+  for s in $(set_ships "$1"); do p=$(ship_pier "$1" "$s"); args+=(-C "$(dirname "$p")" "$s"); done
+  tar --exclude='*.sock' --exclude='.vere.lock' -cf - "${args[@]}" | zstd -q -T0 -f -o "$tmp" ||
+    { rm -f "$tmp"; die "snapshot of set $1 failed"; }
+  zstd -qt "$tmp" || { rm -f "$tmp"; die "snapshot of set $1 failed its check"; }
+  mv "$tmp" "$out"
+  say "snapshot $out ($(du -h "$out" | cut -f1))"
+}
+undo_restore() { # set trash; put the trashed piers back
+  local s p
+  for s in $(set_ships "$1"); do
+    p=$(ship_pier "$1" "$s")
+    [[ -e $2/$s ]] || continue
+    rm -rf "$p"; mv "$2/$s" "$p"
+  done
+  rmdir "$2" 2>/dev/null || true
+}
+restore_snap() { # set name; the set must be stopped; prints the trash dir
+  local snap trash s p
+  snap=$(snap_path "$1" "$2"); [[ -f $snap ]] || die "no snapshot '$2' for set $1"
+  trash=$FLEET_HOME/piers/.trash/$1.$$; mkdir -p "$trash"
+  for s in $(set_ships "$1"); do p=$(ship_pier "$1" "$s"); [[ ! -e $p ]] || mv "$p" "$trash/$s"; done
+  for s in $(set_ships "$1"); do
+    p=$(ship_pier "$1" "$s"); mkdir -p "$(dirname "$p")"
+    zstd -dcq "$snap" | tar -xf - -C "$(dirname "$p")" "$s" ||
+      { undo_restore "$1" "$trash"; die "could not extract ~$s from $snap"; }
+  done
+  echo "$trash"
+}
+cmd_snap() { # set [name]
+  local name=${2:-$(date +%Y%m%d-%H%M%S)} was=0
+  need_set "$1"; take_lock "$1"; check_claim "$1"; check_disk
+  set_running "$1" && was=1
+  down_set "$1"; compact_set "$1"; write_snap "$1" "$name"
+  (( was )) && up_set "$1"
+  return 0
+}
+cmd_reset() { # set [name]
+  local name=${2:-golden} trash
+  need_set "$1"; take_lock "$1"; check_claim "$1"
+  [[ -f $(snap_path "$1" "$name") ]] || die "no snapshot '$name' for set $1"
+  down_set "$1"
+  trash=$(restore_snap "$1" "$name") || exit 1   # set -e is off inside if/&&
+  if ( up_set "$1" ); then
+    rm -rf "$trash"; say "set $1 reset to $name"
+  else
+    ( down_set "$1" ) </dev/null || true
+    undo_restore "$1" "$trash"
+    die "set $1 did not come back up; its old piers are back in place"
+  fi
+}
+cmd_chop() { # set|all
+  local s was=0
+  if [[ $1 == all ]]; then
+    for s in $(conf sets.conf | awk '{print $1}'); do
+      "$FLEET_DIR/fleet" ${WHO:+--as "$WHO"} chop "$s" || say "chop of set $s failed"
+    done
+    return 0
+  fi
+  need_set "$1"; take_lock "$1"; check_claim "$1"
+  set_running "$1" && was=1
+  down_set "$1"; compact_set "$1"
+  (( was )) && up_set "$1"
+  say "set $1 chopped"
+}
+
 # --- main ---
 usage() {
   cat >&2 <<'USAGE'
