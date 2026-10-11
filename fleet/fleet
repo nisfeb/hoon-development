@@ -347,6 +347,11 @@ cmd_adopt() { # pier set
   (( was )) && up_set "$set"
   say "adopted $pier into set $set"
 }
+archive_path() { # pier -> its archive file, named by its path under $HOME
+  local p
+  p=$(realpath -m "$1"); p=${p#"$HOME"/}; p=${p#/}
+  echo "$FLEET_HOME/archive/${p//\//_}.tar.zst"
+}
 cmd_archive() { # pier
   local pier out hit
   pier=$(realpath -m "${1:?archive needs a pier}")
@@ -355,7 +360,7 @@ cmd_archive() { # pier
   [[ -z $hit ]] || die "set ${hit%% *} uses $pier; take it out of sets.conf first"
   [[ -z $(king_pid "$pier") ]] || die "$pier is running; stop it first"
   check_disk
-  out=$FLEET_HOME/archive/$(basename "$pier").tar.zst
+  out=$(archive_path "$pier")
   [[ ! -e $out ]] || die "$out already exists"
   mkdir -p "$(dirname "$out")"
   tar --exclude='*.sock' -C "$(dirname "$pier")" -cf - "$(basename "$pier")" | zstd -q -T0 -f -o "$out.part" ||

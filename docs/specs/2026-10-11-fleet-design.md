@@ -34,7 +34,7 @@ Data lives outside the repo, under `~/fleet`, never in `/tmp` (a near-full tmpfs
 ~/fleet/piers/<ship>/             piers fleet created
 ~/fleet/piers/.trash/             piers moved aside during a reset
 ~/fleet/snaps/<set>/<name>.tar.zst
-~/fleet/archive/<pier>.tar.zst
+~/fleet/archive/<path under ~, / as _>.tar.zst
 ~/fleet/claims/<set>              who is using a set
 ~/fleet/locks/<set>               flock files
 ```

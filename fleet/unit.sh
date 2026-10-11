@@ -220,17 +220,20 @@ ok "adopt refuses a directory that is not a pier" '! out=$(fl adopt "$T/bare/ddd
 fails "adopt protected" 'fl adopt "$T/x/ricsul-bilwyt-dozzod-nisfeb" solo'
 mkdir -p "$T/old/zzz/.urb"; echo bye > "$T/old/zzz/marker"
 ok "archive answered n" 'echo n | fl archive "$T/old/zzz"'
-ok "n kept the pier" '[[ -d $T/old/zzz && -f $FLEET_HOME/archive/zzz.tar.zst ]]'
-rm -f "$FLEET_HOME/archive/zzz.tar.zst"
-ok "archive answered EOF keeps the pier" 'fl archive "$T/old/zzz" </dev/null && [[ -d $T/old/zzz && -f $FLEET_HOME/archive/zzz.tar.zst ]]'
-rm -f "$FLEET_HOME/archive/zzz.tar.zst"
+ok "n kept the pier" '[[ -d $T/old/zzz && -f $(archive_path "$T/old/zzz") ]]'
+rm -f "$(archive_path "$T/old/zzz")"
+ok "archive answered EOF keeps the pier" 'fl archive "$T/old/zzz" </dev/null && [[ -d $T/old/zzz && -f $(archive_path "$T/old/zzz") ]]'
+rm -f "$(archive_path "$T/old/zzz")"
 ok "archive answered y" 'echo y | fl archive "$T/old/zzz"'
 ok "y deleted the pier" '[[ ! -e $T/old/zzz ]]'
-ok "archive is readable" 'zstd -dcq "$FLEET_HOME/archive/zzz.tar.zst" | tar -tf - | grep -q zzz/marker'
+ok "archive is readable" 'zstd -dcq "$(archive_path "$T/old/zzz")" | tar -tf - | grep -q zzz/marker'
 fails "archive a pier a set uses" 'echo y | fl archive "$T/elsewhere/ccc"'
 mkdir -p "$T/plain/stuff"; echo x > "$T/plain/stuff/file"
-ok "archive refuses a directory that is not a pier" '! out=$(echo y | fl archive "$T/plain/stuff" 2>&1) && [[ $out == *"not a pier"* && -f $T/plain/stuff/file && ! -e $FLEET_HOME/archive/stuff.tar.zst ]]'
+ok "archive refuses a directory that is not a pier" '! out=$(echo y | fl archive "$T/plain/stuff" 2>&1) && [[ $out == *"not a pier"* && -f $T/plain/stuff/file && ! -e $(archive_path "$T/plain/stuff") ]]'
 fails "archive protected" 'echo y | fl archive "$T/precious"'
+ok "archive name is the path under home" '[[ $(archive_path "$HOME/software/oss/zod") == $FLEET_HOME/archive/software_oss_zod.tar.zst ]]'
+mkdir -p "$T/one/zod/.urb" "$T/two/zod/.urb"
+ok "same-named piers archive side by side" 'echo n | fl archive "$T/one/zod" && echo n | fl archive "$T/two/zod" && [[ -f $(archive_path "$T/one/zod") && -f $(archive_path "$T/two/zod") ]]'
 ( cd "$T/old" && mkdir -p yyy && exec "$here/t/vere-stub" yyy ) &
 sleep 0.5
 fails "archive a running pier" 'echo y | fl archive "$T/old/yyy"'
