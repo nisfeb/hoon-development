@@ -91,6 +91,22 @@ fails "stubborn ship" 'echo y | down_set solo'
 ok "stubborn ship left running" 'kill -0 $stubborn'
 kill -9 "$stubborn" 2>/dev/null || true   # test cleanup only; fleet never does this
 
+# a pidfile must be verified against the pier, not just a live "vere" process
+mkdir -p "$FLEET_HOME/run" "$T/other"
+bash -c 'exec -a vere-notes bash -c "while :; do sleep 1; done"' & junk=$!
+sleep 0.3
+ok "junk process is alive and mentions vere" 'kill -0 $junk && grep -qa vere /proc/$junk/cmdline'
+echo "$junk" > "$(pidfile ccc)"
+ok "stale pidfile, unrelated process" '[[ -z $(king_pid "$T/elsewhere/ccc") ]]'
+kill "$junk" 2>/dev/null || true
+( cd "$T/elsewhere" && exec "$here/t/vere-stub" ccc ) &
+twin=$!
+sleep 0.5
+echo "$twin" > "$(pidfile ccc)"
+ok "same-named ship at another pier" '[[ -z $(king_pid "$T/other/ccc") && -n $(king_pid "$T/elsewhere/ccc") ]]'
+kill "$twin" 2>/dev/null || true
+wait "$twin" 2>/dev/null || true
+
 # --- summary ---
 echo "unit: $pass passed, $fail failed"
 (( fail == 0 ))

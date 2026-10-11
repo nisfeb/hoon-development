@@ -80,24 +80,33 @@ cmd_claim() { need_set "$1"; mkdir -p "$FLEET_HOME/claims"; echo "${2:?claim nee
 cmd_release() { need_set "$1"; rm -f "$FLEET_HOME/claims/$1"; }
 
 pidfile() { echo "$FLEET_HOME/run/$1.pid"; }
+pid_serves() { # pid pier: is pid a vere running this pier?
+  local d=/proc/$1 cwd x p a=()
+  mapfile -d '' -t a < "$d/cmdline" 2>/dev/null || return 1
+  [[ ${a[0]:-} == */bash || ${a[0]:-} == bash ]] && a=("${a[@]:1}")   # script stand-in for vere
+  [[ ${a[0]:-} == *vere* && ${a[1]:-} != work ]] || return 1
+  cwd=$(readlink "$d/cwd" 2>/dev/null) || return 1
+  for x in "${a[@]:1}"; do
+    [[ $x == -* ]] && continue
+    [[ $x == /* ]] && p=$x || p=$cwd/$x
+    [[ $(realpath -m "$p") == "$2" ]] && return 0
+  done
+  return 1
+}
 king_pid() { # pier -> pid of the vere king serving it, or nothing
-  local pier f pid d cwd x p a=()
+  local pier f pid d
   pier=$(realpath -m "$1"); f=$(pidfile "$(basename "$pier")")
   if [[ -f $f ]]; then
     pid=$(<"$f")
-    if kill -0 "$pid" 2>/dev/null && grep -qa vere "/proc/$pid/cmdline"; then echo "$pid"; return; fi
+    if [[ $pid =~ ^[0-9]+$ ]] && pid_serves "$pid" "$pier"; then echo "$pid"; return; fi
+    # not this pier. Drop the file only if it is stale; a live vere may be
+    # the same-named ship at another pier, whose record this is.
+    [[ $pid =~ ^[0-9]+$ ]] && grep -qa vere "/proc/$pid/cmdline" 2>/dev/null || rm -f "$f"
   fi
   # ponytail: linear /proc scan, fine for a desktop's few hundred processes
   for d in /proc/[0-9]*; do
-    mapfile -d '' -t a < "$d/cmdline" 2>/dev/null || continue
-    [[ ${a[0]:-} == */bash || ${a[0]:-} == bash ]] && a=("${a[@]:1}")   # script stand-in for vere
-    [[ ${a[0]:-} == *vere* && ${a[1]:-} != work ]] || continue
-    cwd=$(readlink "$d/cwd" 2>/dev/null) || continue
-    for x in "${a[@]:1}"; do
-      [[ $x == -* ]] && continue
-      [[ $x == /* ]] && p=$x || p=$cwd/$x
-      [[ $(realpath -m "$p") == "$pier" ]] && { echo "${d#/proc/}"; return; }
-    done
+    pid=${d#/proc/}
+    pid_serves "$pid" "$pier" && { echo "$pid"; return; }
   done
 }
 start_ship() { # set ship [boot]
