@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# fleet: sets of fake ships, booted, snapshotted and restored together.
+# Spec: docs/specs/2026-10-11-fleet-design.md
+set -euo pipefail
+
+FLEET_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+FLEET_HOME=${FLEET_HOME:-$HOME/fleet}
+FLEET_CONF=${FLEET_CONF:-$FLEET_DIR}
+FLEET_SESSION=${FLEET_SESSION:-fleet}
+STOP_WAIT=${FLEET_STOP_WAIT:-60}
+READY_WAIT=${FLEET_READY_WAIT:-600}
+MIN_FREE_GB=${FLEET_MIN_FREE_GB:-10}
+WHO=${FLEET_WHO:-}
+FORCE=0
+
+die() { echo "fleet: $*" >&2; exit 1; }
+say() { echo "fleet: $*" >&2; }
+
+conf() { sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$FLEET_CONF/$1"; }
+set_line() { conf sets.conf | awk -v n="$1" '$1==n' | head -1; }
+need_set() { [[ -n $(set_line "$1") ]] || die "no set '$1' in sets.conf"; }
+set_kernel() { set_line "$1" | awk '{print $2}'; }
+set_port() { set_line "$1" | awk '{print $3}'; }
+set_ships() { set_line "$1" | awk '{for (i=4; i<=NF; i++) if ($i !~ /=/) print $i}'; }
+ship_pier() { # set ship
+  local p
+  p=$(set_line "$1" | tr -s ' \t' '\n' | sed -n "s/^path=$2://p")
+  p=${p:-$FLEET_HOME/piers/$2}
+  echo "${p/#\~/$HOME}"
+}
+ship_port() { # set ship
+  local i=0 s
+  for s in $(set_ships "$1"); do
+    [[ $s == "$2" ]] && { echo $(( $(set_port "$1") + i )); return; }
+    i=$((i + 1))
+  done
+  die "~$2 is not in set $1"
+}
+kernel_field() { # kernel n: 2 vere, 3 pill, 4 loom
+  local v
+  v=$(conf kernels.conf | awk -v k="$1" -v n="$2" '$1==k {print $n}')
+  [[ -n $v ]] || die "no kernel '$1' in kernels.conf"
+  echo "${v/#\~/$HOME}"
+}
+
+# --- main ---
+usage() {
+  cat >&2 <<'USAGE'
+usage: fleet [--as WHO] [--force] COMMAND
+  ls                      sets, state, ports, disk, claims
+  up SET | down SET       start or stop every ship in a set
+  golden SET              boot from the kernel's pill, link, snapshot as golden
+  snap SET [NAME]         snapshot the whole set
+  reset SET [NAME]        restore a snapshot (default golden) and start
+  chop SET|all            compact event logs and snapshots
+  claim SET WHO | release SET
+  adopt PIER SET          snapshot an existing pier as its set's golden
+  archive PIER            tar a pier, then delete it after a prompt
+USAGE
+  exit 2
+}
+main() {
+  local args=()
+  while (($#)); do
+    case $1 in
+      --as) WHO=${2:?--as needs a name}; shift 2 ;;
+      --force) FORCE=1; shift ;;
+      *) args+=("$1"); shift ;;
+    esac
+  done
+  set -- "${args[@]}"
+  local c=${1:-}
+  [[ -n $c ]] && declare -F "cmd_$c" >/dev/null || usage
+  shift
+  "cmd_$c" "$@"
+}
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi
