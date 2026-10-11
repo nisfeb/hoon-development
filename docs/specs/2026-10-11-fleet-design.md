@@ -101,6 +101,7 @@ Ship `i` of a set (counting from 0) gets HTTP port `port + i`. A `path=` entry p
 - `golden`, `snap` and `archive` refuse when the disk has less than 10 GB free.
 - `archive` verifies the tarball with `zstd -t` and a full `tar -t` listing before prompting, and deletes nothing on any failure.
 - A set not in `sets.conf` is an error, never a guess.
+- `adopt` and `archive` refuse a directory without a `.urb` directory inside it, since it is not a pier.
 
 ## Migration of existing piers
 

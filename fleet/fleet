@@ -324,10 +324,13 @@ set_of_pier() { # pier -> "set ship", or nothing (status 0 either way)
   done
   return 0
 }
+need_pier() { # dir; refuse anything that is not a pier
+  [[ -d $1 ]] || die "no pier at $1"
+  [[ -d $1/.urb ]] || die "$1 is not a pier (no .urb directory)"
+}
 cmd_adopt() { # pier set
   local pier=$1 set=$2 was=0 hit
-  need_set "$set"; check_protected "$pier"
-  [[ -d $pier ]] || die "no pier at $pier"
+  need_set "$set"; check_protected "$pier"; need_pier "$pier"
   hit=$(set_of_pier "$pier")
   [[ ${hit%% *} == "$set" ]] ||
     die "set $set does not point at $pier; add path=$(basename "$pier"):$pier to its line in sets.conf"
@@ -343,8 +346,7 @@ cmd_adopt() { # pier set
 cmd_archive() { # pier
   local pier out hit
   pier=$(realpath -m "${1:?archive needs a pier}")
-  check_protected "$pier"
-  [[ -d $pier ]] || die "no pier at $pier"
+  check_protected "$pier"; need_pier "$pier"
   hit=$(set_of_pier "$pier")
   [[ -z $hit ]] || die "set ${hit%% *} uses $pier; take it out of sets.conf first"
   [[ -z $(king_pid "$pier") ]] || die "$pier is running; stop it first"

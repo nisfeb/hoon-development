@@ -22,6 +22,7 @@ cat > "$FLEET_CONF/sets.conf" <<EOT
 # a comment line
 pair  stub  9100  aaa bbb
 solo  stub  9200  ccc  path=ccc:$T/elsewhere/ccc
+bare  stub  9300  ddd  path=ddd:$T/bare/ddd
 EOT
 printf 'ricsul-bilwyt-dozzod-nisfeb\n%s\n' "$T/precious" > "$FLEET_CONF/protected"
 
@@ -212,8 +213,10 @@ fails "adopt a pier the set does not point at" 'fl adopt "$T/other/ccc" solo'
 mkdir -p "$T/x/ricsul-bilwyt-dozzod-nisfeb"
 mkdir -p "$T/loose/eee/.urb"
 ok "adopt of a pier in no set says how to add it" '! out=$(fl adopt "$T/loose/eee" solo 2>&1) && [[ $out == *"add path=eee:$T/loose/eee to its line"* ]]'
+mkdir -p "$T/bare/ddd"
+ok "adopt refuses a directory that is not a pier" '! out=$(fl adopt "$T/bare/ddd" bare 2>&1) && [[ $out == *"not a pier"* ]] && [[ ! -e $(snap_path bare golden) ]]'
 fails "adopt protected" 'fl adopt "$T/x/ricsul-bilwyt-dozzod-nisfeb" solo'
-mkdir -p "$T/old/zzz"; echo bye > "$T/old/zzz/marker"
+mkdir -p "$T/old/zzz/.urb"; echo bye > "$T/old/zzz/marker"
 ok "archive answered n" 'echo n | fl archive "$T/old/zzz"'
 ok "n kept the pier" '[[ -d $T/old/zzz && -f $FLEET_HOME/archive/zzz.tar.zst ]]'
 rm -f "$FLEET_HOME/archive/zzz.tar.zst"
@@ -223,6 +226,8 @@ ok "archive answered y" 'echo y | fl archive "$T/old/zzz"'
 ok "y deleted the pier" '[[ ! -e $T/old/zzz ]]'
 ok "archive is readable" 'zstd -dcq "$FLEET_HOME/archive/zzz.tar.zst" | tar -tf - | grep -q zzz/marker'
 fails "archive a pier a set uses" 'echo y | fl archive "$T/elsewhere/ccc"'
+mkdir -p "$T/plain/stuff"; echo x > "$T/plain/stuff/file"
+ok "archive refuses a directory that is not a pier" '! out=$(echo y | fl archive "$T/plain/stuff" 2>&1) && [[ $out == *"not a pier"* && -f $T/plain/stuff/file && ! -e $FLEET_HOME/archive/stuff.tar.zst ]]'
 fails "archive protected" 'echo y | fl archive "$T/precious"'
 ( cd "$T/old" && mkdir -p yyy && exec "$here/t/vere-stub" yyy ) &
 sleep 0.5
