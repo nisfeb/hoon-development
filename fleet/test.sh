@@ -22,7 +22,7 @@ a=${ships[0]}; pier=$(ship_pier e2e "$a"); vere=$(kernel_field stock 2)
 write() { khan "$vere" "$pier" "=/  m  (strand ,vase)  ;<  =bowl  bind:m  get-bowl  =/  pax  /(scot %p our.bowl)/base/(scot %da now.bowl)/fleet-test/txt  ;<  ~  bind:m  (send-raw-card %pass /fleet %arvo %c %info (foal:space:userlib pax txt+!>(~['$1'])))  (pure:m !>(%ok))" >/dev/null; }
 reads() { # value: poll until the file holds it
   local i; for ((i = 0; i < 30; i++)); do
-    khan "$vere" "$pier" "=/  m  (strand ,vase)  ;<  t=(list @t)  bind:m  (scry (list @t) /cx/base/fleet-test/txt)  (pure:m !>(=(t ~['$1']))))" | grep -q 'noun 0\]' && return 0
+    khan "$vere" "$pier" "=/  m  (strand ,vase)  ;<  t=(list @t)  bind:m  (scry (list @t) /cx/base/fleet-test/txt)  (pure:m !>(=(t ~['$1'])))" | grep -q 'noun 0\]' && return 0
     sleep 2
   done; return 1; }
 step() { echo "== $*"; }
