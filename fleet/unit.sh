@@ -43,6 +43,28 @@ fails "unknown kernel" 'kernel_field nope 2'
 fails "ship not in set" 'ship_port pair zzz'
 ok "comments are not sets" '[[ -z $(set_line "#") ]]'
 
+# --- guards ---
+ok "unclaimed set passes" 'check_claim pair'
+ok "claim" 'cmd_claim pair alice'
+fails "claimed by someone else" 'WHO=bob; check_claim pair'
+ok "claimed by caller" 'WHO=alice; check_claim pair'
+ok "force overrides claim" 'WHO=bob; FORCE=1; check_claim pair'
+ok "release" 'cmd_release pair && check_claim pair'
+mkdir -p "$FLEET_HOME/locks"
+( exec 8>"$FLEET_HOME/locks/pair"; flock 8; sleep 3 ) &
+sleep 0.5
+fails "lock held by another command" 'take_lock pair'
+wait
+ok "lock free again" 'take_lock pair'
+fails "disk guard" 'MIN_FREE_GB=999999; check_disk'
+ok "disk ok" 'check_disk'
+fails "protected by ship name" 'check_protected "$T/x/ricsul-bilwyt-dozzod-nisfeb"'
+fails "protected by path" 'check_protected "$T/precious"'
+ok "unprotected pier" 'check_protected "$T/x/zzz"'
+ok "confirm y" 'echo y | confirm "go?"'
+fails "confirm n" 'echo n | confirm "go?"'
+fails "confirm on EOF" 'confirm "go?" </dev/null'
+
 # --- summary ---
 echo "unit: $pass passed, $fail failed"
 (( fail == 0 ))

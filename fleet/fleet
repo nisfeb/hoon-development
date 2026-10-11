@@ -43,6 +43,42 @@ kernel_field() { # kernel n: 2 vere, 3 pill, 4 loom
   echo "${v/#\~/$HOME}"
 }
 
+# --- guards ---
+check_claim() { # set
+  local f=$FLEET_HOME/claims/$1 c
+  [[ -f $f ]] || return 0
+  c=$(<"$f")
+  [[ $c == "$WHO" || $FORCE == 1 ]] || die "set $1 is claimed by '$c' (use --as $c, or --force)"
+}
+take_lock() { # set; the lock lasts until this process exits
+  mkdir -p "$FLEET_HOME/locks"
+  exec 9>"$FLEET_HOME/locks/$1"
+  flock -n 9 || die "another fleet command is working on set $1"
+}
+check_disk() {
+  local g
+  mkdir -p "$FLEET_HOME"
+  g=$(df --output=avail -BG "$FLEET_HOME" | tail -1 | tr -dc 0-9)
+  (( g >= MIN_FREE_GB )) || die "only ${g} GB free under $FLEET_HOME, need $MIN_FREE_GB"
+}
+check_protected() { # pier
+  local pier ship l hit
+  pier=$(realpath -m "$1"); ship=$(basename "$pier")
+  while read -r l; do
+    l=${l/#\~\//$HOME/}
+    if [[ $l == */* ]]; then [[ $(realpath -m "$l") == "$pier" ]] && hit=1
+    else [[ $l == "$ship" ]] && hit=1; fi
+  done < <(conf protected)
+  [[ -z ${hit:-} ]] || die "$1 is protected; fleet never touches it"
+}
+confirm() { # prompt; true only for y or Y on stdin
+  local a=
+  read -r -p "$* [y/N] " a || true
+  [[ $a == y || $a == Y ]]
+}
+cmd_claim() { need_set "$1"; mkdir -p "$FLEET_HOME/claims"; echo "${2:?claim needs a name}" > "$FLEET_HOME/claims/$1"; }
+cmd_release() { need_set "$1"; rm -f "$FLEET_HOME/claims/$1"; }
+
 # --- main ---
 usage() {
   cat >&2 <<'USAGE'
