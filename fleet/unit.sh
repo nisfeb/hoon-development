@@ -106,6 +106,19 @@ sleep 0.5
 fails "stubborn ship" 'echo y | down_set solo'
 ok "stubborn ship left running" 'kill -0 $stubborn'
 { kill -9 "$stubborn"; wait "$stubborn"; } 2>/dev/null || true   # test cleanup only; fleet never does this
+# a kernel binary need not be named vere: by name urbit*, or by being a
+# kernels.conf vere under another name (here a relative link)
+mkdir -p "$T/bin"; ln -s "$here/t/vere-stub" "$T/bin/urbit"; ln -s "$here/t/vere-stub" "$T/bin/kern"
+( cd "$T/elsewhere" && exec "$T/bin/urbit" ccc ) & u=$!
+sleep 0.5
+ok "king named urbit found" '[[ $(king_pid "$T/elsewhere/ccc") == $u ]]'
+ok "down stops a king named urbit" 'echo y | fl down solo && [[ -z $(king_pid "$T/elsewhere/ccc") ]]'
+kill "$u" 2>/dev/null || true; wait "$u" 2>/dev/null || true
+( cd "$T/elsewhere" && exec ../bin/kern ccc ) & u=$!
+sleep 0.5
+ok "king run through a link to a kernels.conf vere found" '[[ $(king_pid "$T/elsewhere/ccc") == $u ]]'
+ok "down stops it" 'echo y | fl down solo && [[ -z $(king_pid "$T/elsewhere/ccc") ]]'
+kill "$u" 2>/dev/null || true; wait "$u" 2>/dev/null || true
 
 # a pidfile must be verified against the pier, not just a live "vere" process
 mkdir -p "$FLEET_HOME/run" "$T/other"

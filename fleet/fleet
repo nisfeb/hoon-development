@@ -80,13 +80,25 @@ cmd_claim() { need_set "$1"; mkdir -p "$FLEET_HOME/claims"; echo "${2:?claim nee
 cmd_release() { need_set "$1"; rm -f "$FLEET_HOME/claims/$1"; }
 
 pidfile() { echo "$FLEET_HOME/run/$1.pid"; }
-pid_serves() { # pid pier: is pid a vere running this pier?
-  local d=/proc/$1 cwd x p a=()
-  { mapfile -d '' -t a < "$d/cmdline"; } 2>/dev/null || return 1
-  [[ ${a[0]:-} == */bash || ${a[0]:-} == bash ]] && a=("${a[@]:1}")   # script stand-in for vere
-  [[ ${a[0]:-} == *vere* && ${a[1]:-} != work ]] || return 1
-  cwd=$(readlink "$d/cwd" 2>/dev/null) || return 1
-  for x in "${a[@]:1}"; do
+KARGS=() KERNELS=() KERNELS_READ=0
+is_king() { # pid: is pid a vere king? Sets KARGS to its argv.
+  local f k
+  { mapfile -d '' -t KARGS < "/proc/$1/cmdline"; } 2>/dev/null || return 1
+  [[ ${KARGS[0]:-} == */bash || ${KARGS[0]:-} == bash ]] && KARGS=("${KARGS[@]:1}")   # script stand-in for vere
+  [[ -n ${KARGS[0]:-} ]] || return 1
+  case ${KARGS[1]:-} in work|roll|chop|meld|melt|pack|prep|play) return 1 ;; esac
+  case ${KARGS[0]##*/} in vere*|urbit*) return 0 ;; esac
+  # or a kernels.conf vere under another name; -ef follows links
+  (( KERNELS_READ )) || { mapfile -t KERNELS < <(conf kernels.conf | awk '{print $2}'); KERNELS_READ=1; }
+  [[ ${KARGS[0]} == /* ]] && f=${KARGS[0]} || f=/proc/$1/cwd/${KARGS[0]}
+  for k in "${KERNELS[@]}"; do [[ $f -ef ${k/#\~/$HOME} ]] && return 0; done
+  return 1
+}
+pid_serves() { # pid pier: is pid a vere king running this pier?
+  local cwd x p
+  is_king "$1" || return 1
+  cwd=$(readlink "/proc/$1/cwd" 2>/dev/null) || return 1
+  for x in "${KARGS[@]:1}"; do
     [[ $x == -* ]] && continue
     [[ $x == /* ]] && p=$x || p=$cwd/$x
     [[ $(realpath -m "$p") == "$2" ]] && return 0
@@ -101,7 +113,7 @@ king_pid() { # pier -> pid of the vere king serving it, or nothing (status 0 eit
     if [[ $pid =~ ^[0-9]+$ ]] && pid_serves "$pid" "$pier"; then echo "$pid"; return; fi
     # not this pier. Drop the file only if it is stale; a live vere may be
     # the same-named ship at another pier, whose record this is.
-    [[ $pid =~ ^[0-9]+$ ]] && grep -qa vere "/proc/$pid/cmdline" 2>/dev/null || rm -f "$f"
+    [[ $pid =~ ^[0-9]+$ ]] && is_king "$pid" || rm -f "$f"
   fi
   # ponytail: linear /proc scan, fine for a desktop's few hundred processes
   for d in /proc/[0-9]*; do

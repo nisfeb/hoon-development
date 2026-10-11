@@ -83,6 +83,8 @@ Ship `i` of a set (counting from 0) gets HTTP port `port + i`. A `path=` entry p
 
 **Linking.** In a multi-ship set, each ship runs a khan thread that sends `|hi` to every other member. The set counts as linked when every `|hi` succeeds.
 
+**Finding a ship.** A ship's king is a process whose argv0 is named `vere*` or `urbit*`, or resolves to a vere listed in `kernels.conf`, that is not the `work` serf or a maintenance subcommand (`roll`, `chop`, `meld`, `melt`, `pack`, `prep`, `play`), and one of whose arguments resolves to the pier. tmux targets name the session exactly (`=fleet`), so a session whose name merely starts with `fleet` is never used.
+
 **Stopping.** SIGTERM to the vere king process, then wait up to 60 seconds for it to exit. fleet never sends SIGKILL, since a killed ship can corrupt its loom snapshot. A ship that does not stop is reported and left running, and the command fails.
 
 **Compacting.** With the ship stopped: `vere roll`, `vere chop`, `vere meld`. Roll starts a new epoch, and chop keeps only the newest two epochs, so roll then chop drops everything older than the epoch that was current. Meld shrinks the snapshot.
