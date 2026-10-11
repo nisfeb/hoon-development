@@ -166,6 +166,30 @@ ok "failed golden stopped its ships" '! set_running pair'
 ok "failed golden wrote no snapshot" '[[ ! -f $(snap_path pair golden) ]]'
 rm -rf "$FLEET_HOME/piers/aaa" "$FLEET_HOME/piers/bbb"
 
+# --- adopt and archive ---
+mkdir -p "$T/elsewhere/ccc/.urb"; echo old > "$T/elsewhere/ccc/marker"
+ok "adopt in place" 'cmd_adopt "$T/elsewhere/ccc" solo'
+ok "adopt wrote golden" '[[ -f $(snap_path solo golden) ]]'
+fails "adopt twice without --force" 'cmd_adopt "$T/elsewhere/ccc" solo'
+mkdir -p "$T/other/ccc"
+fails "adopt a pier the set does not point at" 'cmd_adopt "$T/other/ccc" solo'
+mkdir -p "$T/x/ricsul-bilwyt-dozzod-nisfeb"
+fails "adopt protected" 'cmd_adopt "$T/x/ricsul-bilwyt-dozzod-nisfeb" solo'
+mkdir -p "$T/old/zzz"; echo bye > "$T/old/zzz/marker"
+ok "archive answered n" 'echo n | cmd_archive "$T/old/zzz"; true'
+ok "n kept the pier" '[[ -d $T/old/zzz ]]'
+rm -f "$FLEET_HOME/archive/zzz.tar.zst"
+ok "archive answered EOF keeps the pier" 'cmd_archive "$T/old/zzz" </dev/null; [[ -d $T/old/zzz ]]'
+rm -f "$FLEET_HOME/archive/zzz.tar.zst"
+ok "archive answered y" 'echo y | cmd_archive "$T/old/zzz"'
+ok "y deleted the pier" '[[ ! -e $T/old/zzz ]]'
+ok "archive is readable" 'zstd -dcq "$FLEET_HOME/archive/zzz.tar.zst" | tar -tf - | grep -q zzz/marker'
+fails "archive a pier a set uses" 'echo y | cmd_archive "$T/elsewhere/ccc"'
+fails "archive protected" 'echo y | cmd_archive "$T/precious"'
+( cd "$T/old" && mkdir -p yyy && exec "$here/t/vere-stub" yyy ) &
+sleep 0.5
+fails "archive a running pier" 'echo y | cmd_archive "$T/old/yyy"'
+
 # --- summary ---
 echo "unit: $pass passed, $fail failed"
 (( fail == 0 ))

@@ -299,6 +299,54 @@ cmd_golden() { # set
   say "set $1 is up with a golden snapshot"
 }
 
+# --- adopt and archive ---
+set_of_pier() { # pier -> "set ship", or nothing
+  local pier set s
+  pier=$(realpath -m "$1")
+  for set in $(conf sets.conf | awk '{print $1}'); do
+    for s in $(set_ships "$set"); do
+      [[ $(realpath -m "$(ship_pier "$set" "$s")") == "$pier" ]] && { echo "$set $s"; return; }
+    done
+  done
+}
+cmd_adopt() { # pier set
+  local pier=$1 set=$2 was=0 hit
+  need_set "$set"; check_protected "$pier"
+  [[ -d $pier ]] || die "no pier at $pier"
+  hit=$(set_of_pier "$pier")
+  [[ ${hit%% *} == "$set" ]] ||
+    die "set $set does not point at $pier; add path=$(basename "$pier"):$pier to its line in sets.conf"
+  take_lock "$set"; check_claim "$set"; check_disk
+  [[ ! -f $(snap_path "$set" golden) || $FORCE == 1 ]] || die "set $set already has a golden snapshot (use --force to replace it)"
+  set_running "$set" && was=1
+  down_set "$set"; compact_set "$set"; write_snap "$set" golden
+  (( was )) && up_set "$set"
+  say "adopted $pier into set $set"
+}
+cmd_archive() { # pier
+  local pier out hit
+  pier=$(realpath -m "${1:?archive needs a pier}")
+  check_protected "$pier"
+  [[ -d $pier ]] || die "no pier at $pier"
+  hit=$(set_of_pier "$pier")
+  [[ -z $hit ]] || die "set ${hit%% *} uses $pier; take it out of sets.conf first"
+  [[ -z $(king_pid "$pier") ]] || die "$pier is running; stop it first"
+  check_disk
+  out=$FLEET_HOME/archive/$(basename "$pier").tar.zst
+  [[ ! -e $out ]] || die "$out already exists"
+  mkdir -p "$(dirname "$out")"
+  tar --exclude='*.sock' -C "$(dirname "$pier")" -cf - "$(basename "$pier")" | zstd -q -T0 -f -o "$out.part" ||
+    { rm -f "$out.part"; die "archive of $pier failed"; }
+  zstd -qt "$out.part" && zstd -dcq "$out.part" | tar -tf - >/dev/null ||
+    { rm -f "$out.part"; die "archive of $pier failed its check; nothing deleted"; }
+  mv "$out.part" "$out" || die "could not move the archive into place; nothing deleted"
+  say "archived to $out ($(du -h "$out" | cut -f1), pier was $(du -sh "$pier" | cut -f1))"
+  if confirm "Delete $pier?"; then
+    rm -rf "$pier" || die "could not fully delete $pier"
+    say "deleted $pier"
+  else say "kept $pier"; fi
+}
+
 # --- main ---
 usage() {
   cat >&2 <<'USAGE'
