@@ -261,6 +261,37 @@ cmd_chop() { # set|all
   say "set $1 chopped"
 }
 
+link_set() { # set
+  local a b v i ok ships
+  ships=$(set_ships "$1"); v=$(kernel_field "$(set_kernel "$1")" 2)
+  for a in $ships; do for b in $ships; do
+    [[ $a == "$b" ]] && continue
+    khan "$v" "$(ship_pier "$1" "$a")" "=/  m  (strand ,vase)  ;<  =bowl  bind:m  get-bowl  ;<  ~  bind:m  (poke [our.bowl %hood] %helm-send-hi !>([~$b ~]))  (pure:m !>(%sent))" >/dev/null
+  done; done
+  for ((i = 0; i < 120; i += 5)); do
+    ok=1
+    for a in $ships; do for b in $ships; do
+      [[ $a == "$b" ]] && continue
+      khan "$v" "$(ship_pier "$1" "$a")" "=/  m  (strand ,vase)  ;<  p=(map ship ?(%alien %known))  bind:m  (scry (map ship ?(%alien %known)) /ax//peers)  (pure:m !>((~(get by p) ~$b)))" | grep -q known || ok=0
+    done; done
+    (( ok )) && return 0
+    sleep 5
+  done
+  die "set $1 did not link within 120s"
+}
+cmd_golden() { # set
+  local s
+  need_set "$1"; take_lock "$1"; check_claim "$1"; check_disk
+  for s in $(set_ships "$1"); do [[ ! -e $(ship_pier "$1" "$s") ]] || die "$(ship_pier "$1" "$s") exists; use fleet reset $1, or archive it first"; done
+  say "booting set $1 from its pill; this takes several minutes"
+  for s in $(set_ships "$1"); do start_ship "$1" "$s" 1; done
+  for s in $(set_ships "$1"); do wait_ready "$1" "$s"; done
+  link_set "$1"
+  down_set "$1"; compact_set "$1"; write_snap "$1" golden
+  up_set "$1"
+  say "set $1 is up with a golden snapshot"
+}
+
 # --- main ---
 usage() {
   cat >&2 <<'USAGE'

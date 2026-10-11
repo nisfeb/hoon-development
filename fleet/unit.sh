@@ -149,6 +149,17 @@ ok "release" 'cmd_release pair'
 ok "chop" 'cmd_chop pair && [[ $(grep -c chop "$(ship_pier pair aaa)/.stub-ops") -ge 2 ]]'
 ok "down" 'cmd_down pair'
 
+# --- golden ---
+rm -rf "$FLEET_HOME/piers/aaa" "$FLEET_HOME/piers/bbb" "$FLEET_HOME/snaps/pair"
+link_set() { echo linked > "$FLEET_HOME/linked"; }   # the real one needs ships
+ok "golden" 'cmd_golden pair'
+ok "golden booted both" 'grep -q booted "$(ship_pier pair bbb)/.stub-ops"'
+ok "golden linked" '[[ -f $FLEET_HOME/linked ]]'
+ok "golden snapshot" '[[ -f $(snap_path pair golden) ]]'
+ok "golden leaves set running" 'set_running pair'
+fails "golden refuses existing piers" 'cmd_golden pair'
+ok "down" 'cmd_down pair'
+
 # --- summary ---
 echo "unit: $pass passed, $fail failed"
 (( fail == 0 ))
