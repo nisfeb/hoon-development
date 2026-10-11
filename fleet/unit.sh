@@ -203,6 +203,9 @@ rm -rf "$FLEET_HOME/piers/aaa" "$FLEET_HOME/piers/bbb"
 mkdir -p "$T/elsewhere/ccc/.urb"; echo old > "$T/elsewhere/ccc/marker"
 ok "adopt in place" 'fl adopt "$T/elsewhere/ccc" solo'
 ok "adopt wrote golden" '[[ -f $(snap_path solo golden) ]]'
+ok "golden is compacted" 'zstd -dcq "$(snap_path solo golden)" | tar -xOf - ccc/.stub-ops | grep -q meld'
+ok "adopt wrote pre-adopt" '[[ -f $(snap_path solo pre-adopt) ]]'
+ok "pre-adopt predates compaction" 'ops=$(zstd -dcq "$(snap_path solo pre-adopt)" | tar -xOf - ccc/.stub-ops) && [[ $ops == *booted* && $ops != *roll* && $ops != *chop* && $ops != *meld* ]]'
 fails "adopt twice without --force" 'fl adopt "$T/elsewhere/ccc" solo'
 mkdir -p "$T/other/ccc"
 fails "adopt a pier the set does not point at" 'fl adopt "$T/other/ccc" solo'

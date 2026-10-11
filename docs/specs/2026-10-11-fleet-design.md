@@ -72,7 +72,7 @@ Ship `i` of a set (counting from 0) gets HTTP port `port + i`. A `path=` entry p
 | `fleet reset <set> [name]` | Restore a snapshot (default `golden`) and start the set |
 | `fleet chop <set\|all>` | Stop, compact, restart if it was running |
 | `fleet claim <set> <who>` / `fleet release <set>` | Mark a set in use, or clear the mark |
-| `fleet adopt <pier> <set>` | Register an existing pier in place and take its first snapshot as `golden` |
+| `fleet adopt <pier> <set>` | Register an existing pier in place, snapshot it uncompacted as `pre-adopt`, then compact and snapshot as `golden` |
 | `fleet archive <pier>` | Tar and verify a pier, then delete it after a y/N prompt |
 
 ## Mechanics

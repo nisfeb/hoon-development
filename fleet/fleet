@@ -334,7 +334,9 @@ cmd_adopt() { # pier set
   take_lock "$set"; check_claim "$set"; check_disk
   [[ ! -f $(snap_path "$set" golden) || $FORCE == 1 ]] || die "set $set already has a golden snapshot (use --force to replace it)"
   set_running "$set" && was=1
-  down_set "$set"; compact_set "$set"; write_snap "$set" golden
+  down_set "$set"
+  write_snap "$set" pre-adopt   # compaction deletes old epochs; keep them first
+  compact_set "$set"; write_snap "$set" golden
   (( was )) && up_set "$set"
   say "adopted $pier into set $set"
 }
