@@ -208,6 +208,8 @@ ok "golden is compacted" 'zstd -dcq "$(snap_path solo golden)" | tar -xOf - ccc/
 ok "adopt wrote pre-adopt" '[[ -f $(snap_path solo pre-adopt) ]]'
 ok "pre-adopt predates compaction" 'ops=$(zstd -dcq "$(snap_path solo pre-adopt)" | tar -xOf - ccc/.stub-ops) && [[ $ops == *booted* && $ops != *roll* && $ops != *chop* && $ops != *meld* ]]'
 fails "adopt twice without --force" 'fl adopt "$T/elsewhere/ccc" solo'
+ok "forced re-adopt" 'fl --force adopt "$T/elsewhere/ccc" solo'
+ok "re-adopt kept the uncompacted pre-adopt" 'ops=$(zstd -dcq "$(snap_path solo pre-adopt)" | tar -xOf - ccc/.stub-ops) && [[ $ops == *booted* && $ops != *roll* && $ops != *chop* && $ops != *meld* ]]'
 mkdir -p "$T/other/ccc"
 fails "adopt a pier the set does not point at" 'fl adopt "$T/other/ccc" solo'
 mkdir -p "$T/x/ricsul-bilwyt-dozzod-nisfeb"
