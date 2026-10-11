@@ -127,8 +127,9 @@ start_ship() { # set ship [boot]
   cmd+=$(printf -- '--http-port %q --loom %q' "$port" "$loom")
   mkdir -p "$FLEET_HOME/run" "$(dirname "$pier")"
   # 9>&- so the tmux server does not inherit (and hold forever) the set lock
-  tmux has-session -t "$FLEET_SESSION" 2>/dev/null || tmux new-session -d -s "$FLEET_SESSION" -n home 9>&-
-  tmux new-window -d -t "$FLEET_SESSION" -n "$ship" -c "$(dirname "$pier")" \
+  # "=" asks tmux for this exact session, not one whose name starts with it
+  tmux has-session -t "=$FLEET_SESSION" 2>/dev/null || tmux new-session -d -s "$FLEET_SESSION" -n home 9>&-
+  tmux new-window -d -t "=$FLEET_SESSION:" -n "$ship" -c "$(dirname "$pier")" \
     "echo \$\$ > $(printf %q "$(pidfile "$ship")"); exec nice -n 10 $cmd" 9>&-
   say "started ~$ship on port $port"
 }

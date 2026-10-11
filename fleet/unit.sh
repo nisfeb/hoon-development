@@ -7,7 +7,8 @@ export FLEET_HOME=$T/home FLEET_CONF=$T/conf FLEET_SESSION=fleet-unit-$$
 export TMUX_TMPDIR=$T/tmux   # private tmux server, so the first start happens under our lock
 export FLEET_STOP_WAIT=3 FLEET_READY_WAIT=10 FLEET_MIN_FREE_GB=0
 cleanup() {
-  tmux kill-session -t "$FLEET_SESSION" 2>/dev/null || true
+  tmux kill-session -t "=$FLEET_SESSION" 2>/dev/null || true
+  tmux kill-session -t "=$FLEET_SESSION-decoy" 2>/dev/null || true
   kill -9 $(jobs -p) 2>/dev/null || true   # background stubs started by checks
   rm -rf "$T"
 }
@@ -76,7 +77,11 @@ fails "confirm n" 'echo n | confirm "go?"'
 fails "confirm on EOF" 'confirm "go?" </dev/null'
 
 # --- processes ---
+# a session whose name starts with ours must not be taken for ours
+tmux new-session -d -s "$FLEET_SESSION-decoy"
 ok "boot a ship" 'take_lock pair && start_ship pair aaa 1 && wait_ready pair aaa'
+ok "ship window is in our own session" 'tmux list-windows -t "=$FLEET_SESSION" -F "#W" | grep -qx aaa'
+ok "decoy session untouched" '[[ $(tmux list-windows -t "=$FLEET_SESSION-decoy" | wc -l) == 1 ]]'
 ok "pidfile matches king" '[[ $(king_pid "$(ship_pier pair aaa)") == $(<"$(pidfile aaa)") ]]'
 ok "start is idempotent" 'start_ship pair aaa'
 ok "down stops it" 'down_set pair && [[ -z $(king_pid "$(ship_pier pair aaa)") ]]'

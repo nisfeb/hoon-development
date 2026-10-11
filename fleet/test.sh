@@ -11,7 +11,7 @@ F=$here/fleet
 for s in "${ships[@]}"; do
   pgrep -af "vere.* -F $s( |$)" >/dev/null && { echo "a ~$s is already running; pick other FLEET_TEST_SHIPS" >&2; exit 2; }
 done
-cleanup() { "$F" --force down e2e </dev/null 2>/dev/null || true; tmux kill-session -t "$FLEET_SESSION" 2>/dev/null || true; rm -rf "$T"; }
+cleanup() { "$F" --force down e2e </dev/null 2>/dev/null || true; tmux kill-session -t "=$FLEET_SESSION" 2>/dev/null || true; rm -rf "$T"; }
 trap cleanup EXIT
 mkdir -p "$FLEET_CONF"
 grep -E '^stock[[:space:]]' "$here/kernels.conf" > "$FLEET_CONF/kernels.conf"
