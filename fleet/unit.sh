@@ -127,7 +127,22 @@ ok "missing snapshot touched nothing" 'marker_is aaa v1'
 marker aaa v3
 fails "reset whose ships never answer" 'probe_ship() { return 1; }; READY_WAIT=2; cmd_reset pair base'
 ok "failed reset put old piers back" 'marker_is aaa v3'
+ok "failed reset left nothing running" '! set_running pair'
+ok "failed reset put bbb back too" 'marker_is bbb v1'
 ok "failed reset left no trash" '[[ -z $(ls -A "$FLEET_HOME/piers/.trash" 2>/dev/null) ]]'
+# extraction failure: a snapshot lacking bbb; both old piers must come back
+mkdir -p "$FLEET_HOME/snaps/pair"
+tar -cf - -C "$(dirname "$(ship_pier pair aaa)")" aaa | zstd -q -o "$(snap_path pair partial)"
+marker bbb v4
+fails "reset from a snapshot missing a ship" 'cmd_reset pair partial'
+ok "extraction failure put aaa back" 'marker_is aaa v3'
+ok "extraction failure put bbb back" 'marker_is bbb v4'
+ok "extraction failure left no trash" '[[ -z $(ls -A "$FLEET_HOME/piers/.trash" 2>/dev/null) ]]'
+# rollback whose stop fails: old piers stay in the trash, nothing is deleted
+fails "reset whose rollback cannot stop" 'probe_ship() { touch "$T/failstop"; return 1; }; stop_pier() { die "stuck"; }; READY_WAIT=2; cmd_reset pair base'
+ok "stuck rollback kept old piers in trash" '[[ $(cat "$FLEET_HOME"/piers/.trash/*/aaa/marker) == v3 && $(cat "$FLEET_HOME"/piers/.trash/*/bbb/marker) == v4 ]]'
+ok "stuck rollback left running piers alone" 'marker_is aaa v1 && set_running pair'
+rm -f "$T/failstop"; down_set pair; rm -rf "$FLEET_HOME/piers/.trash"
 ok "claim" 'cmd_claim pair alice'
 fails "reset a set claimed by another" 'WHO=bob; cmd_reset pair base'
 ok "release" 'cmd_release pair'

@@ -209,10 +209,15 @@ undo_restore() { # set trash; put the trashed piers back
 restore_snap() { # set name; the set must be stopped; prints the trash dir
   local snap trash s p
   snap=$(snap_path "$1" "$2"); [[ -f $snap ]] || die "no snapshot '$2' for set $1"
-  trash=$FLEET_HOME/piers/.trash/$1.$$; mkdir -p "$trash"
-  for s in $(set_ships "$1"); do p=$(ship_pier "$1" "$s"); [[ ! -e $p ]] || mv "$p" "$trash/$s"; done
+  trash=$FLEET_HOME/piers/.trash/$1.$$
+  mkdir -p "$trash" || die "cannot create $trash"
   for s in $(set_ships "$1"); do
-    p=$(ship_pier "$1" "$s"); mkdir -p "$(dirname "$p")"
+    p=$(ship_pier "$1" "$s")
+    [[ ! -e $p ]] || mv "$p" "$trash/$s" || { undo_restore "$1" "$trash"; die "could not move ~$s aside"; }
+  done
+  for s in $(set_ships "$1"); do
+    p=$(ship_pier "$1" "$s")
+    mkdir -p "$(dirname "$p")" || { undo_restore "$1" "$trash"; die "cannot create $(dirname "$p")"; }
     zstd -dcq "$snap" | tar -xf - -C "$(dirname "$p")" "$s" ||
       { undo_restore "$1" "$trash"; die "could not extract ~$s from $snap"; }
   done
@@ -235,7 +240,8 @@ cmd_reset() { # set [name]
   if ( up_set "$1" ); then
     rm -rf "$trash"; say "set $1 reset to $name"
   else
-    ( down_set "$1" ) </dev/null || true
+    ( down_set "$1" ) </dev/null ||
+      die "set $1 did not come back up and its ships would not stop; old piers left untouched in $trash"
     undo_restore "$1" "$trash"
     die "set $1 did not come back up; its old piers are back in place"
   fi
