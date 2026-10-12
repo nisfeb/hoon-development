@@ -1,19 +1,26 @@
 #!/usr/bin/env bash
 # new-project <name> [--root DIR] [--dry-run] [--no-commit-set]
+# new-project --cleanup <name> [--root DIR]
 #
 # Make a new Urbit project with the whole dev setup, without asking
 # anything: a git repo at <root>/<name> holding a small Gall desk (desk/),
 # its own fleet set built from the dev platform with the desk installed
 # and saved as the `compiled` snapshot, the test kit vendored, offline and
-# ship suites run once, TESTING.md, and a first commit. The set's line in
-# fleet/sets.conf is committed here in hoon-development.
+# ship suites run once, TESTING.md, and a first commit. Once all of that
+# has worked, the set's line in fleet/sets.conf is committed here in
+# hoon-development, on whatever branch is checked out.
 #
 #   --root DIR       where the project goes (default ~/software/personal)
 #   --dry-run        print every step and the chosen ship and port; change nothing
 #   --no-commit-set  leave the sets.conf line uncommitted (throwaway runs)
+#   --cleanup        undo a project this tool made (a failed run, or one
+#                    with only its first commit): stop and delete its set,
+#                    snapshots, sets.conf line and project dir, and retire
+#                    its ship names. Refuses anything it did not make.
 #
 # The platform build takes 7 to 25 minutes. Every step prints a progress
-# line and its time; any failure exits non-zero and says what is left.
+# line and its time; any failure exits non-zero and prints the commands
+# that clean up what it made.
 # Sourced (new-project-unit.sh), it only defines its functions.
 set -euo pipefail
 HD=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -27,7 +34,8 @@ FLEET_WHO=${FLEET_WHO:-new-project}; export FLEET_WHO
 # every galaxy name (hoon.hoon's suffixes): a fake ship's name is one of these
 GALAXIES='zodnecbudwessevpersutletfulpensytdurwepserwylsunrypsyxdyrnuphebpeglupdepdysputlughecryttyvsydnexlunmeplutseppesdelsulpedtemledtulmetwenbynhexfebpyldulhetmevruttylwydtepbesdexsefwycburderneppurrysrebdennutsubpetrulsynregtydsupsemwynrecmegnetsecmulnymtevwebsummutnyxrextebfushepbenmuswyxsymselrucdecwexsyrwetdylmynmesdetbetbeltuxtugmyrpelsyptermebsetdutdegtexsurfeltudnuxruxrenwytnubmedlytdusnebrumtynseglyxpunresredfunrevrefmectedrusbexlebduxrynnumpyxrygryxfeptyrtustyclegnemfermertenlusnussyltecmexpubrymtucfyllepdebbermughuttunbylsudpemdevlurdefbusbeprunmelpexdytbyttyplevmylwedducfurfexnulluclennerlexrupnedlecrydlydfenwelnydhusrelrudneshesfetdesretdunlernyrsebhulrylludremlysfynwerrycsugnysnyllyndyndemluxfedsedbecmunlyrtesmudnytbyrsenwegfyrmurtelreptegpecnelnevfes'
 
-name= root=$HOME/software/personal dry=0 commit_set=1
+name= root=$HOME/software/personal dry=0 commit_set=1 clean=0
+MARK='# new-project'   # ends the sets.conf line of a set this tool made
 proj= ship= port= pier= vere=
 T0=$SECONDS NSTEP=0 STEPS=9 STEP_T=$SECONDS
 
@@ -38,7 +46,8 @@ parse() { # args
       --root=*) root=${1#--root=}; shift ;;
       --dry-run) dry=1; shift ;;
       --no-commit-set) commit_set=0; shift ;;
-      -h|--help) sed -n '2,17p' "$HD/new-project" | sed 's/^# \{0,1\}//'; exit 0 ;;
+      --cleanup) clean=1; shift ;;
+      -h|--help) sed -n '2,24p' "$HD/new-project" | sed 's/^# \{0,1\}//'; exit 0 ;;
       -*) die "unknown option $1" ;;
       *) [[ -z $name ]] || die "one name only (got $name and $1)"; name=$1; shift ;;
     esac
@@ -53,11 +62,15 @@ check_name() { # refuse a bad name, an existing project or set
   [[ -z $(set_line "$name") ]] || die "fleet set '$name' exists in sets.conf"
   [[ ! -e $FLEET_HOME/snaps/$name ]] || die "$FLEET_HOME/snaps/$name exists (an old set of that name)"
   [[ -d $root ]] || die "no directory $root"
-  if ((commit_set && !dry)); then
-    git -C "$FLEET_CONF" diff --quiet HEAD -- sets.conf ||
-      die "fleet/sets.conf has uncommitted changes; commit them first (or use --no-commit-set)"
+  if ((commit_set)); then
+    git -C "$FLEET_CONF" rev-parse --is-inside-work-tree >/dev/null 2>&1 ||
+      die "FLEET_CONF ($FLEET_CONF) is not in a git repo, so the sets.conf line cannot be committed (use --no-commit-set)"
+    ((dry)) || git -C "$FLEET_CONF" diff --quiet HEAD -- sets.conf ||
+      die "sets.conf has uncommitted changes; commit them first (or use --no-commit-set)"
   fi
 }
+branch() { git -C "$FLEET_CONF" branch --show-current 2>/dev/null || true; }
+sed_esc() { printf '%s' "$1" | sed -e 's/[#/&\\]/\\&/g'; }   # for the right side of s###
 
 # --- ship names and ports never used on this machine ---
 used_names() { # -> every ship name this machine has used, one per line
@@ -109,7 +122,7 @@ dry_note() { echo "    would: $*"; }
 # --- ship helpers (stubbed in the unit check) ---
 fl() { env -u TMUX "$F" "$@" </dev/null; }
 build_set() { env -u TMUX PLATFORM_SET="$name" "$HD/platform/build.sh" </dev/null; }
-uq() { env -u TMUX "$U" "$name" "$1"; }
+uq() { timeout "${NP_UQ_TIMEOUT:-90}" env -u TMUX "$U" "$name" "$1"; }
 dojo() { # type one line into the ship's dojo
   alive || die "~$ship is not running (no tmux window $FLEET_SESSION:$ship)"
   env -u TMUX tmux send-keys -t "=$FLEET_SESSION:$ship" -l "$1"
@@ -151,11 +164,13 @@ new_desk() { # desk: |new-desk and |mount it, unless mounted already
 scaffold() { # the project tree from template/, with the name, ship and port filled in
   local f g
   mkdir -p "$proj"
+  printf 'set=%s\nship=%s\nport=%s\n' "$name" "$ship" "$port" > "$proj/.new-project"   # --cleanup's marker
   cp -R "$TPL"/. "$proj"/
   mv "$proj/gitignore" "$proj/.gitignore"
   while IFS= read -r f; do mv "$f" "${f%/*}/$(basename "$f" | sed "s/@@NAME@@/$name/")"; done < <(find "$proj" -depth -name '*@@NAME@@*')
   while IFS= read -r -d '' g; do
-    sed -i -e "s/@@NAME@@/$name/g" -e "s/@@SHIP@@/$ship/g" -e "s/@@PORT@@/$port/g" -e "s#@@HD@@#$HD#g" "$g"
+    sed -i -e "s#@@NAME@@#$(sed_esc "$name")#g" -e "s#@@SHIP@@#$(sed_esc "$ship")#g" \
+      -e "s#@@PORT@@#$(sed_esc "$port")#g" -e "s#@@HD@@#$(sed_esc "$HD")#g" "$g"
   done < <(grep -rlZ '@@' "$proj")
   rsync -a --delete --exclude .git "$HD/kit/" "$proj/scripts/hoon-test-kit/"
   git -C "$HD" rev-parse --short HEAD > "$proj/scripts/hoon-test-kit/.kit-version"
@@ -164,7 +179,7 @@ scaffold() { # the project tree from template/, with the name, ship and port fil
   git -C "$proj" config user.email business@nisfeb.com
 }
 add_set() { # the set's line in sets.conf
-  printf '%s  stock  %s  %s\n' "$name" "$port" "$ship" >> "$FLEET_CONF/sets.conf"
+  printf '%s  stock  %s  %s  %s\n' "$name" "$port" "$ship" "$MARK" >> "$FLEET_CONF/sets.conf"
 }
 subject() { # long short: the long subject if it fits the lint's 72, else the short one
   if ((${#1} <= 72)); then echo "$1"; else echo "$2"; fi
@@ -193,31 +208,48 @@ plan() { # print the steps for --dry-run
   say "project $proj, set $name, ship ~$ship, port $port"
   step "scaffold the repo";            dry_note "git init -b master $proj, nisfeb <business@nisfeb.com>; desk/ app, sur, lib, mar from template/; kit to scripts/hoon-test-kit"
   step "offline tests";                dry_note "scripts/offline-tests.sh"
-  step "add the fleet set";            dry_note "append '$name  stock  $port  $ship' to $FLEET_CONF/sets.conf"
-  ((commit_set)) && dry_note "commit fleet/sets.conf in $HD" || dry_note "leave the line uncommitted"
+  step "add the fleet set";            dry_note "append '$name  stock  $port  $ship  $MARK' to $FLEET_CONF/sets.conf (uncommitted until the end)"
   step "build the set from the platform (7-25 min)"; dry_note "PLATFORM_SET=$name platform/build.sh"
   step "install %$name on ~$ship";     dry_note "|new-desk, |mount, copy desk/, |commit, |install; check /x/count is 0"
   step "test desk and ship suites";    dry_note "|new-desk %$name-test, hoon-test.sh setup, hoon-test.sh"
   step "snapshot compiled";            dry_note "fleet snap $name compiled"
   step "check a poke, stop the set";   dry_note "poke [%bump 2], check /x/count went up by 2; fleet down $name"
-  step "first commit";                 dry_note "feat: initial $name desk with fleet set and tests"
+  step "commit";                       dry_note "the project's first commit: feat: initial $name desk with fleet set and tests"
+  if ((commit_set)); then dry_note "commit sets.conf in $FLEET_CONF on branch $(branch)"; else dry_note "leave the sets.conf line uncommitted"; fi
   say "dry run done"
 }
 
-main() {
-  parse "$@"
+on_fail() { # the EXIT trap: say where it stopped and how to clean up
+  local rc=$1 q
+  ((rc != 0)) || return 0
+  say "FAILED at step $NSTEP after $(elapsed)"
+  [[ -f $proj/.new-project ]] || return 0
+  ((commit_set)) && [[ -n ${set_added:-} ]] && say "sets.conf is left uncommitted"
+  say "to clean up everything this run made:"
+  echo "  $(printf %q "$HD/new-project") --cleanup $name --root $(printf %q "$root")"
+  say "or by hand:"
+  [[ -z ${set_added:-} ]] || echo "  env -u TMUX $(printf %q "$F") down $name"
+  if [[ -n ${built:-} ]]; then
+    q=$(printf %q "$FLEET_HOME")
+    echo "  rm -rf $(printf %q "$pier") $q/snaps/$name $q/run/$ship.* $q/locks/$name"
+    echo "  echo $ship >> $(printf %q "$FLEET_CONF/retired")"
+  fi
+  [[ -z ${set_added:-} ]] || echo "  sed -i '/^$name  .*$MARK\$/d' $(printf %q "$FLEET_CONF/sets.conf")"
+  echo "  rm -rf $(printf %q "$proj")"
+}
+
+main_new() {
   check_name
   ship=$(pick_ship); port=$(pick_port)
   pier=$FLEET_HOME/piers/$ship
   if ((dry)); then plan; return 0; fi
   vere=$(kernel_field stock 2)
-  trap 'rc=$?; ((rc == 0)) || say "FAILED at step $NSTEP after $(elapsed); left as is: $proj${set_added:+, the set $name in sets.conf}${built:+, $pier and $FLEET_HOME/snaps/$name}"' EXIT
+  trap 'on_fail $?' EXIT
   say "new project $name at $proj: set $name, ship ~$ship, port $port"
 
   step "scaffold the repo"; scaffold || die "scaffolding $proj failed"
   step "offline tests"; offline || die "the offline tests failed"
   step "add the fleet set"; add_set || die "could not add the set to sets.conf"; set_added=1
-  if ((commit_set)); then commit_set_line || die "could not commit sets.conf"; say "  committed sets.conf in $FLEET_CONF"; fi
   step "build the set from the platform (7-25 min)"; built=1; build_set || die "the platform build of set $name failed"
   step "install %$name on ~$ship"; install_desk || die "installing %$name failed"
   step "test desk and ship suites"; new_desk "$name-test" || die "making %$name-test failed"
@@ -229,8 +261,71 @@ main() {
   wait_for "=($((n + 2)) .^(@ud %gx /(scot %p our)/$name/(scot %da now)/count/noun))" 60 "the poke to bump the count from $n to $((n + 2))"
   say "  a poke of [%bump 2] took the count from $n to $((n + 2))"
   fl down "$name" || die "fleet down $name failed"
-  step "first commit"; first_commit || die "the first commit failed"
+  step "commit"; first_commit || die "the first commit failed"
+  local where="sets.conf line left uncommitted"
+  if ((commit_set)); then
+    commit_set_line || die "could not commit sets.conf"
+    where="sets.conf committed in $FLEET_CONF on branch $(branch)"
+    say "  $where"
+  fi
   say "  done in $((SECONDS - STEP_T)) s"
-  say "project $name is ready at $proj ($(git -C "$proj" rev-parse --short HEAD)); set $name (~$ship, port $port) is down; fleet reset $name compiled brings it back. Total $(elapsed)."
+  say "project $name is ready at $proj ($(git -C "$proj" rev-parse --short HEAD)); set $name (~$ship, port $port) is down; fleet reset $name compiled brings it back; $where. Total $(elapsed)."
+}
+
+# --- --cleanup: undo a project this tool made, and nothing else ---
+cleanup_main() {
+  local raw ships= s p mark_ship= n others
+  valid_name "$name" || die "bad name '$name': a lowercase term, [a-z][a-z0-9-]*"
+  raw=$(awk -v n="$name" '$1 == n' "$FLEET_CONF/sets.conf" | head -1)
+  if [[ -n $raw ]]; then
+    [[ $raw == *"$MARK" ]] || die "set $name in sets.conf was not made by new-project (no '$MARK' at the end of its line); not touching it"
+    [[ $raw != *path=* ]] || die "set $name has a path= pier; new-project never makes one, not touching it"
+    ships=$(set_ships "$name")
+  fi
+  if [[ -e $proj ]]; then
+    grep -qx "set=$name" "$proj/.new-project" 2>/dev/null || die "$proj has no new-project marker (.new-project with set=$name); not touching it"
+    n=$(git -C "$proj" rev-list --count HEAD 2>/dev/null || echo 0)
+    ((n <= 1)) || die "$proj has $n commits, work past its first; not deleting it"
+    mark_ship=$(sed -n 's/^ship=//p' "$proj/.new-project")
+    [[ -z $raw ]] || grep -qx "$mark_ship" <<< "$ships" || die "the marker's ship ~$mark_ship is not in set $name; not touching either"
+    [[ -n $raw ]] || ships=$mark_ship
+  fi
+  [[ -n $raw || -e $proj ]] || die "nothing to clean up: no set $name in sets.conf and no $proj"
+  others=$(conf sets.conf | awk -v n="$name" '$1 != n && NF >= 4 {for (i = 4; i <= NF; i++) print $i}' | sed 's/^path=//; s/:.*//')
+  for s in $ships; do
+    valid_name "$s" || die "odd ship name '$s'"
+    ! grep -qx "$s" <<< "$others" || die "~$s is also in another set; not touching it"
+    check_protected "$FLEET_HOME/piers/$s"
+  done
+  STEPS=5
+  say "cleaning up $name: set ${raw:+in sets.conf}, ships ${ships:-none}, project ${proj}"
+  step "retire the ship names"
+  for s in $ships; do
+    grep -qw "$s" <(conf retired 2>/dev/null) || echo "$s" >> "$FLEET_CONF/retired"
+  done
+  step "stop the set"
+  if [[ -n $raw ]]; then fl down "$name" || die "fleet down $name failed; nothing deleted"; fi
+  step "delete piers, snapshots and run files"
+  for s in $ships; do
+    p=$FLEET_HOME/piers/$s
+    [[ -z $(king_pid "$p") ]] || die "~$s is still running at $p; not deleting it"
+    rm -rf "$p" "$FLEET_HOME/run/$s".*
+  done
+  rm -rf "$FLEET_HOME/snaps/$name" "$FLEET_HOME/locks/$name" "$FLEET_HOME/claims/$name"
+  step "remove the sets.conf line"
+  if [[ -n $raw ]]; then
+    awk -v n="$name" -v m="$MARK" '!($1 == n && substr($0, length($0) - length(m) + 1) == m)' "$FLEET_CONF/sets.conf" > "$FLEET_CONF/sets.conf.new"
+    mv "$FLEET_CONF/sets.conf.new" "$FLEET_CONF/sets.conf"
+    git -C "$FLEET_CONF" diff --quiet HEAD -- sets.conf 2>/dev/null || say "  sets.conf now differs from its last commit; commit or check out as you see fit"
+  fi
+  step "remove the project dir"
+  rm -rf "$proj"
+  say "  done in $((SECONDS - STEP_T)) s"
+  say "cleaned up $name; retired ${ships:-no ships}"
+}
+
+main() {
+  parse "$@"
+  if ((clean)); then cleanup_main; else main_new; fi
 }
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi

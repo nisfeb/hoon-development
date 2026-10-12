@@ -17,6 +17,7 @@ Dev and test tooling for Urbit projects on this machine.
 
 ```sh
 ./new-project <name> [--root ~/software/personal] [--dry-run] [--no-commit-set]
+./new-project --cleanup <name> [--root ~/software/personal]
 ```
 
 Makes `<root>/<name>` with the whole setup, asking nothing:
@@ -36,18 +37,48 @@ Makes `<root>/<name>` with the whole setup, asking nothing:
    `scripts/offline-tests.sh`, and suites for the lib and for the agent
    (through `test-agent`), run offline and on the ship;
 4. `TESTING.md` (reset, offline tests, ship tests, `u <name>`);
-5. the project's first commit, and a commit of the set's line in
-   `fleet/sets.conf` here (`--no-commit-set` leaves it uncommitted).
+5. the project's first commit, then a commit of the set's line in
+   `fleet/sets.conf` here, on whatever branch is checked out (main
+   included; the closing line names it). `--no-commit-set` leaves it
+   uncommitted.
+
+The set's line goes into `fleet/sets.conf` before the build, since fleet
+reads it there, but is committed only after the build, the install, the
+suites and the `compiled` snapshot have all worked. The line ends with
+`# new-project`, and the project dir holds a `.new-project` marker
+(`set=`, `ship=`, `port=`): that is how `--cleanup` knows the tool made
+them.
 
 It refuses a bad name (`[a-z][a-z0-9-]*`), an existing `<root>/<name>`,
 an existing set or snapshot directory of that name, and an uncommitted
 `fleet/sets.conf`. Each step prints `[n/9]` with the time so far and how
-long it took; a failure exits non-zero and says what it left. `--dry-run`
-prints the steps, the ship and the port, and changes nothing.
+long it took. `--dry-run` prints the steps, the ship, the port and the
+branch the commit would land on, and changes nothing.
+
+### When a run fails
+
+It exits non-zero, leaves `fleet/sets.conf` uncommitted, and prints the
+commands that clean up what it made so far: `new-project --cleanup
+<name> --root <root>`, and the same by hand (`fleet down`, removing the
+pier, snapshots and run files, the sets.conf line and the project dir,
+and adding the ship to `fleet/retired`). Nothing is cleaned up on its
+own, so the pier and the logs are there to read first.
+
+`--cleanup <name>` undoes a project this tool made: it retires the
+set's ship names in `fleet/retired`, stops the set, deletes its piers,
+snapshots, run files and lock, removes its sets.conf line (if that line
+was committed, the removal is left for you to commit) and deletes the
+project dir. It refuses a set whose line lacks `# new-project` or has a
+`path=` pier, a project dir without the marker, one with commits past
+its first, a ship that is in another set or protected, and a name with
+nothing to clean up. It is non-interactive, prints `[n/5]` progress
+lines, and exits non-zero on any refusal or failure.
 
 `./new-project-unit.sh` checks it in a few seconds with the fleet,
 build.sh, u, the dojo and the kit stubbed: name validation, the
 refusals, the ship and port choice, the generated files and commits, the
-step order, failures, and that a dry run changes nothing.
+step order, the sets.conf commit coming last, failures and the cleanup
+they print, `--cleanup` and its refusals, and that a dry run changes
+nothing.
 
 When a ship is deleted for good, add its name to `fleet/retired`.

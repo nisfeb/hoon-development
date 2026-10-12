@@ -14,17 +14,18 @@ mkdir -p "$FLEET_CONF" "$FLEET_HOME/run" "$FLEET_HOME/piers/wes" "$FLEET_HOME/ar
 echo "stock /bin/true - 32" > "$FLEET_CONF/kernels.conf"
 echo "ricsul-bilwyt-dozzod-nisfeb" > "$FLEET_CONF/protected"
 printf '# retired\nbud\n' > "$FLEET_CONF/retired"
-git -C "$FLEET_CONF" init -q; git -C "$FLEET_CONF" config user.name unit; git -C "$FLEET_CONF" config user.email unit@example.com
+git -C "$FLEET_CONF" init -q -b unitbranch; git -C "$FLEET_CONF" config user.name unit; git -C "$FLEET_CONF" config user.email unit@example.com
 # a set that once held ~sut, since removed: its name is used for good
 printf 'one stock 9200 zod\nold stock 9250 sut\n' > "$FLEET_CONF/sets.conf"
 git -C "$FLEET_CONF" add -A; git -C "$FLEET_CONF" commit -qm one
 printf 'one stock 9200 zod\ntwo stock 9300 nec path=nec:~/x/nec\n' > "$FLEET_CONF/sets.conf"
 git -C "$FLEET_CONF" commit -qam two
 source "$here/new-project"
+eval "real_$(declare -f uq)"   # kept for the timeout check
 
 TR=$T/trace
 rec() { echo "$*" >> "$TR"; }
-fl() { rec "fleet $*"; }
+fl() { rec "fleet $*"; [[ $1 != snap ]] || rec "conf-head-at-snap $(git -C "$FLEET_CONF" log -1 --format=%s)"; }
 build_set() { rec "build $name"; mkdir -p "$pier/.urb" "$FLEET_HOME/snaps/$name"; : > "$FLEET_HOME/snaps/$name/golden.tar.zst"; }
 dojo() { rec "dojo $1"; case $1 in "|mount %"*) d=${1#|mount %}; mkdir -p "$pier/$d"; : > "$pier/$d/sys.kelvin" ;; esac; }
 uq() { rec "u $1"; if [[ $1 == *count/noun\)* && $1 != =\(* ]]; then echo 0; else echo '%.y'; fi; }
@@ -107,7 +108,7 @@ ok "run: commit subject" '[[ $(git -C "$P" log -1 --format=%s) == "feat: initial
 ok "run: commit body lines fit" '! git -C "$P" log -1 --format=%B | awk "length > 72" | grep -q .'
 ok "run: no trailers" '! git -C "$P" log -1 --format=%B | grep -qi "co-authored\|generated"'
 ok "run: tree clean after commit" '[[ -z $(git -C "$P" status --porcelain) ]]'
-ok "run: the set line" 'grep -qx "app  stock  9302  let" "$FLEET_CONF/sets.conf"'
+ok "run: the set line" 'grep -qx "app  stock  9302  let  # new-project" "$FLEET_CONF/sets.conf"'
 ok "run: the set line committed" '[[ $(git -C "$FLEET_CONF" log -1 --format=%s) == "feat: add fleet set app (~let, port 9302)" ]] && git -C "$FLEET_CONF" diff --quiet HEAD'
 ok "run: steps in order" '(( $(line "^offline") < $(line "^build app") && $(line "^build app") < $(line "^dojo |install our %app") && $(line "^dojo |install our %app") < $(line "^kit setup") && $(line "^kit setup") < $(line "^kit $") && $(line "^kit $") < $(line "^fleet snap app compiled") && $(line "^fleet snap app compiled") < $(line "^poke 2") && $(line "^poke 2") < $(line "^fleet down app") ))'
 ok "run: the desk copied into the mount" '[[ -f $FLEET_HOME/piers/let/app/app/app.hoon ]]'
@@ -119,7 +120,7 @@ ok "run: a long name still makes lint-sized commits" 'run $L --root "$R"; [[ $(g
 [[ $(git -C "$FLEET_CONF" log -1 --format=%s) != "feat: add a fleet set for a new project" ]] || git -C "$FLEET_CONF" reset -q --hard HEAD~1
 ok "run: no-commit-set leaves the line uncommitted" 'run app2 --root "$R" --no-commit-set; grep -q "^app2 " "$FLEET_CONF/sets.conf" && ! git -C "$FLEET_CONF" diff --quiet HEAD'
 git -C "$FLEET_CONF" checkout -q sets.conf
-ok "run: a later project gets a new ship and port" 'run app3 --root "$R" --no-commit-set; grep -Eq "^app3  stock  9303  [a-z]{3}$" "$FLEET_CONF/sets.conf" && ! grep -Eq "^app3 .* (let|ful)$" "$FLEET_CONF/sets.conf"'
+ok "run: a later project gets a new ship and port" 'run app3 --root "$R" --no-commit-set; grep -Eq "^app3  stock  9303  [a-z]{3}  # new-project$" "$FLEET_CONF/sets.conf" && ! grep -Eq "^app3 .* (let|ful)$" "$FLEET_CONF/sets.conf"'
 git -C "$FLEET_CONF" checkout -q sets.conf
 
 # --- failures exit non-zero and say where ---
@@ -132,6 +133,61 @@ build_set() { rec "build $name"; mkdir -p "$pier"; }
 offline() { rec offline; return 1; }
 fails "failing offline tests stop before the set exists" 'run broken3 --root "$R"'
 ok "and nothing is built" 'run broken4 --root "$R"; [[ $(n "^build") == 0 ]] && ! grep -q "^broken4 " "$FLEET_CONF/sets.conf"'
+
+# --- the sets.conf commit comes last ---
+build_set() { rec "build $name"; mkdir -p "$pier/.urb" "$FLEET_HOME/snaps/$name"; : > "$FLEET_HOME/snaps/$name/golden.tar.zst"; }
+offline() { rec "offline"; [[ -f $proj/desk/app/$name.hoon ]]; }
+git -C "$FLEET_CONF" checkout -q sets.conf
+run late --root "$R" || cat "$T/out" >&2
+ok "commit: not yet made at the compiled snapshot" '! grep -q "^conf-head-at-snap feat: add fleet set late" "$TR" && grep -q "^conf-head-at-snap" "$TR"'
+ok "commit: made by the end" '[[ $(git -C "$FLEET_CONF" log -1 --format=%s) == "feat: add fleet set late (~"* ]]'
+ok "commit: names the branch it lands on" 'grep -q "on branch unitbranch" "$T/out" && tail -1 "$T/out" | grep -q "unitbranch"'
+ok "commit: the set line carries the marker" 'grep -Eq "^late  stock  [0-9]+  [a-z]{3}  # new-project$" "$FLEET_CONF/sets.conf"'
+ok "commit: the project carries the marker" 'grep -qx "set=late" "$R/late/.new-project"'
+ok "dry run names the branch" 'run dryb --root "$R" --dry-run; grep -q "unitbranch" "$T/out"'
+head_before=$(git -C "$FLEET_CONF" rev-parse HEAD)
+kit() { rec "kit $*"; [[ $* != "" ]]; }   # the ship suites fail
+fails "a failed ship suite fails the run" 'run late2 --root "$R"'
+ok "and sets.conf stays uncommitted, the line in place" '[[ $(git -C "$FLEET_CONF" rev-parse HEAD) == "$head_before" ]] && grep -q "^late2 " "$FLEET_CONF/sets.conf"'
+kit() { rec "kit $*"; }
+
+# --- failure prints the cleanup ---
+[[ -z ${NP_UNIT_SHOW:-} ]] || cat "$T/out" >&2
+ok "failure: prints the cleanup command" 'grep -q "new-project --cleanup late2 --root $R" "$T/out"'
+ok "failure: and the steps by hand" 'grep -q "fleet down late2" "$T/out" && grep -q "rm -rf .*piers/" "$T/out" && grep -q "snaps/late2" "$T/out" && grep -q "sets.conf" "$T/out" && grep -q "retired" "$T/out" && grep -q "rm -rf .*$R/late2" "$T/out"'
+
+# --- --cleanup ---
+cleanup() { : > "$TR"; ( main --cleanup "$@" ) > "$T/out" 2>&1; }
+s2=$(sed -n "s/^late2  stock  [0-9]*  \([a-z]*\)  # new-project$/\1/p" "$FLEET_CONF/sets.conf")
+: > "$FLEET_HOME/run/$s2.build.log"
+ok "cleanup: the failed run" 'cleanup late2 --root "$R"'
+ok "cleanup: stopped the set" '[[ $(n "^fleet down late2$") == 1 ]]'
+ok "cleanup: pier, snaps, run files gone" '[[ ! -e $FLEET_HOME/piers/$s2 && ! -e $FLEET_HOME/snaps/late2 && ! -e $FLEET_HOME/run/$s2.build.log ]]'
+ok "cleanup: sets.conf line gone, others kept" '! grep -q "^late2 " "$FLEET_CONF/sets.conf" && grep -q "^one " "$FLEET_CONF/sets.conf" && grep -q "^late " "$FLEET_CONF/sets.conf"'
+ok "cleanup: project dir gone" '[[ ! -e $R/late2 ]]'
+ok "cleanup: ship retired" '[[ -n $s2 ]] && grep -qw "$s2" "$FLEET_CONF/retired"'
+ok "cleanup: other piers untouched" '[[ -d $FLEET_HOME/piers/wes ]]'
+ok "cleanup: progress lines" 'grep -q "^new-project: \[1/" "$T/out"'
+fails "cleanup: a set it did not make" 'cleanup two --root "$R"'
+ok "cleanup: and leaves it alone" 'cleanup two --root "$R"; grep -q "^two " "$FLEET_CONF/sets.conf" && [[ $(n "^fleet") == 0 ]]'
+fails "cleanup: a project dir without the marker" 'cleanup taken --root "$R"'
+ok "cleanup: and leaves it" '[[ -d $R/taken ]]'
+fails "cleanup: nothing by that name" 'cleanup nothing-here --root "$R"'
+fails "cleanup: a bad name" 'cleanup Bad --root "$R"'
+ok "cleanup: a project with only its first commit" 'cleanup late --root "$R" && [[ ! -e $R/late ]] && ! grep -q "^late " "$FLEET_CONF/sets.conf"'
+git -C "$FLEET_CONF" checkout -q sets.conf
+run more --root "$R" --no-commit-set; echo x > "$R/more/x"; git -C "$R/more" add x; git -C "$R/more" commit -qm "feat: more"
+fails "cleanup: a project with work past the first commit" 'cleanup more --root "$R"'
+ok "cleanup: and leaves it" '[[ -d $R/more ]] && grep -q "^more " "$FLEET_CONF/sets.conf"'
+git -C "$FLEET_CONF" checkout -q sets.conf
+
+# --- small things ---
+ok "sed replacement escapes # & \\ /" '[[ $(printf x | sed "s#x#$(sed_esc "a#b&c\\d/e")#") == "a#b&c\\d/e" ]]'
+mkdir -p "$T/nogit"; cp "$FLEET_CONF"/{kernels.conf,protected,retired,sets.conf} "$T/nogit/"
+fails "a FLEET_CONF outside git" 'FLEET_CONF=$T/nogit run ng --root "$R"'
+ok "says so" 'FLEET_CONF=$T/nogit run ng --root "$R"; grep -q "not in a git repo" "$T/out"'
+printf '#!/bin/sh\nexec sleep 20\n' > "$T/slow-u"; chmod +x "$T/slow-u"
+ok "uq gives up after its timeout" 's0=$(date +%s); U=$T/slow-u NP_UQ_TIMEOUT=1 real_uq x; (( $(date +%s) - s0 < 5 ))'
 
 echo "new-project unit: $pass passed, $fail failed"
 ((fail == 0))
