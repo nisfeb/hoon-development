@@ -2,3 +2,5 @@
 .urb/
 *.pyc
 __pycache__/
+# new-project's marker for --cleanup (machine-local)
+.new-project

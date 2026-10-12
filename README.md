@@ -44,14 +44,17 @@ Makes `<root>/<name>` with the whole setup, asking nothing:
 
 The set's line goes into `fleet/sets.conf` before the build, since fleet
 reads it there, but is committed only after the build, the install, the
-suites and the `compiled` snapshot have all worked. The line ends with
-`# new-project`, and the project dir holds a `.new-project` marker
-(`set=`, `ship=`, `port=`): that is how `--cleanup` knows the tool made
-them.
+suites and the `compiled` snapshot have all worked. That commit is built
+from a temporary index holding HEAD's sets.conf plus this run's line
+only, so another run's uncommitted line or a hand edit is never swept
+in. The line ends with `# new-project root=<the project's absolute
+path>`, and the project dir holds a git-ignored `.new-project` marker
+(`set=`, `ship=`, `port=`, `proj=`, the tree as made, and `first=`, the
+first commit): that is how `--cleanup` knows the tool made them.
 
 It refuses a bad name (`[a-z][a-z0-9-]*`), an existing `<root>/<name>`,
-an existing set or snapshot directory of that name, and an uncommitted
-`fleet/sets.conf`. Each step prints `[n/9]` with the time so far and how
+an existing set or snapshot directory of that name, and (unless
+`--no-commit-set`) a `fleet/` that is not in a git repo. Each step prints `[n/9]` with the time so far and how
 long it took. `--dry-run` prints the steps, the ship, the port and the
 branch the commit would land on, and changes nothing.
 
@@ -64,21 +67,36 @@ pier, snapshots and run files, the sets.conf line and the project dir,
 and adding the ship to `fleet/retired`). Nothing is cleaned up on its
 own, so the pier and the logs are there to read first.
 
-`--cleanup <name>` undoes a project this tool made: it retires the
-set's ship names in `fleet/retired`, stops the set, deletes its piers,
-snapshots, run files and lock, removes its sets.conf line (if that line
-was committed, the removal is left for you to commit) and deletes the
-project dir. It refuses a set whose line lacks `# new-project` or has a
-`path=` pier, a project dir without the marker, one with commits past
-its first, a ship that is in another set or protected, and a name with
-nothing to clean up. It is non-interactive, prints `[n/5]` progress
-lines, and exits non-zero on any refusal or failure.
+`--cleanup <name>` undoes a project this tool made: it stops the set,
+checks every ship has stopped, retires the ship names in
+`fleet/retired`, deletes the piers, snapshots, run files and lock (and
+the claim, if this tool holds it), removes the set's sets.conf line (if
+that line was committed, the removal is left for you to commit) and
+deletes the project dir. It finds the project by the path on the set's
+line, never by `--root` alone. It refuses, touching nothing:
+
+- a set whose line has no `# new-project root=` or has a `path=` pier;
+- a set whose recorded project dir is missing, or a `--root` that is
+  not the recorded one;
+- a project dir whose `.new-project` names another set or path;
+- a project holding work the tool did not make: uncommitted, untracked
+  or ignored files (other than the marker and python caches), a second
+  branch, a stash, a remote, another worktree, a HEAD other than the
+  recorded first commit, or, for a failed run with no commit, a tree
+  that differs from the one it made;
+- a ship that is in another set or protected, a set claimed by someone
+  else, a ship still running after `fleet down`, and a name with
+  nothing to clean up.
+
+It is non-interactive, prints `[n/5]` progress lines, and exits non-zero
+on any refusal or failure.
 
 `./new-project-unit.sh` checks it in a few seconds with the fleet,
 build.sh, u, the dojo and the kit stubbed: name validation, the
 refusals, the ship and port choice, the generated files and commits, the
-step order, the sets.conf commit coming last, failures and the cleanup
-they print, `--cleanup` and its refusals, and that a dry run changes
-nothing.
+step order, the sets.conf commit coming last and holding only its own
+line (with another marked line and a hand edit present), failures and
+the cleanup they print, `--cleanup` and each of its refusals, and that
+a dry run changes nothing.
 
 When a ship is deleted for good, add its name to `fleet/retired`.

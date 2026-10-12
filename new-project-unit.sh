@@ -63,10 +63,6 @@ fails "an old set's snapshots" 'run gone --root "$R"'
 fails "a missing root" 'run fine --root "$T/nope"'
 fails "an unknown option" 'run fine --root "$R" --wat'
 ok "refusals touch nothing" '[[ -z $(ls "$FLEET_HOME/piers" | grep -v wes) && $(n .) == 0 ]]'
-echo 'dirty' >> "$FLEET_CONF/sets.conf"
-fails "uncommitted sets.conf refused" 'run fine --root "$R"'
-ok "unless --no-commit-set" 'run fine --root "$R" --dry-run --no-commit-set'
-git -C "$FLEET_CONF" checkout -q sets.conf
 
 # --- chosen names and ports avoid used ones ---
 # galaxy order: zod nec bud wes sev per sut let; every one before let is
@@ -108,7 +104,7 @@ ok "run: commit subject" '[[ $(git -C "$P" log -1 --format=%s) == "feat: initial
 ok "run: commit body lines fit" '! git -C "$P" log -1 --format=%B | awk "length > 72" | grep -q .'
 ok "run: no trailers" '! git -C "$P" log -1 --format=%B | grep -qi "co-authored\|generated"'
 ok "run: tree clean after commit" '[[ -z $(git -C "$P" status --porcelain) ]]'
-ok "run: the set line" 'grep -qx "app  stock  9302  let  # new-project" "$FLEET_CONF/sets.conf"'
+ok "run: the set line" 'grep -qx "app  stock  9302  let  # new-project root=$R/app" "$FLEET_CONF/sets.conf"'
 ok "run: the set line committed" '[[ $(git -C "$FLEET_CONF" log -1 --format=%s) == "feat: add fleet set app (~let, port 9302)" ]] && git -C "$FLEET_CONF" diff --quiet HEAD'
 ok "run: steps in order" '(( $(line "^offline") < $(line "^build app") && $(line "^build app") < $(line "^dojo |install our %app") && $(line "^dojo |install our %app") < $(line "^kit setup") && $(line "^kit setup") < $(line "^kit $") && $(line "^kit $") < $(line "^fleet snap app compiled") && $(line "^fleet snap app compiled") < $(line "^poke 2") && $(line "^poke 2") < $(line "^fleet down app") ))'
 ok "run: the desk copied into the mount" '[[ -f $FLEET_HOME/piers/let/app/app/app.hoon ]]'
@@ -120,7 +116,7 @@ ok "run: a long name still makes lint-sized commits" 'run $L --root "$R"; [[ $(g
 [[ $(git -C "$FLEET_CONF" log -1 --format=%s) != "feat: add a fleet set for a new project" ]] || git -C "$FLEET_CONF" reset -q --hard HEAD~1
 ok "run: no-commit-set leaves the line uncommitted" 'run app2 --root "$R" --no-commit-set; grep -q "^app2 " "$FLEET_CONF/sets.conf" && ! git -C "$FLEET_CONF" diff --quiet HEAD'
 git -C "$FLEET_CONF" checkout -q sets.conf
-ok "run: a later project gets a new ship and port" 'run app3 --root "$R" --no-commit-set; grep -Eq "^app3  stock  9303  [a-z]{3}  # new-project$" "$FLEET_CONF/sets.conf" && ! grep -Eq "^app3 .* (let|ful)$" "$FLEET_CONF/sets.conf"'
+ok "run: a later project gets a new ship and port" 'run app3 --root "$R" --no-commit-set; grep -Eq "^app3  stock  9303  [a-z]{3}  # new-project root=$R/app3$" "$FLEET_CONF/sets.conf" && ! grep -Eq "^app3  stock  [0-9]+  (let|ful) " "$FLEET_CONF/sets.conf"'
 git -C "$FLEET_CONF" checkout -q sets.conf
 
 # --- failures exit non-zero and say where ---
@@ -142,8 +138,11 @@ run late --root "$R" || cat "$T/out" >&2
 ok "commit: not yet made at the compiled snapshot" '! grep -q "^conf-head-at-snap feat: add fleet set late" "$TR" && grep -q "^conf-head-at-snap" "$TR"'
 ok "commit: made by the end" '[[ $(git -C "$FLEET_CONF" log -1 --format=%s) == "feat: add fleet set late (~"* ]]'
 ok "commit: names the branch it lands on" 'grep -q "on branch unitbranch" "$T/out" && tail -1 "$T/out" | grep -q "unitbranch"'
-ok "commit: the set line carries the marker" 'grep -Eq "^late  stock  [0-9]+  [a-z]{3}  # new-project$" "$FLEET_CONF/sets.conf"'
-ok "commit: the project carries the marker" 'grep -qx "set=late" "$R/late/.new-project"'
+ok "commit: the set line carries the marker" 'grep -Eq "^late  stock  [0-9]+  [a-z]{3}  # new-project root=$R/late$" "$FLEET_CONF/sets.conf"'
+ok "commit: the project carries the marker" 'grep -qx "set=late" "$R/late/.new-project" && grep -qx "proj=$R/late" "$R/late/.new-project"'
+ok "commit: the marker records the first commit" 'grep -qx "first=$(git -C "$R/late" rev-parse HEAD)" "$R/late/.new-project"'
+ok "commit: the marker is ignored, the tree clean" '[[ -z $(git -C "$R/late" status --porcelain) ]]'
+ok "commit: the index matches HEAD after the set commit" 'git -C "$FLEET_CONF" diff --cached --quiet'
 ok "dry run names the branch" 'run dryb --root "$R" --dry-run; grep -q "unitbranch" "$T/out"'
 head_before=$(git -C "$FLEET_CONF" rev-parse HEAD)
 kit() { rec "kit $*"; [[ $* != "" ]]; }   # the ship suites fail
@@ -158,7 +157,7 @@ ok "failure: and the steps by hand" 'grep -q "fleet down late2" "$T/out" && grep
 
 # --- --cleanup ---
 cleanup() { : > "$TR"; ( main --cleanup "$@" ) > "$T/out" 2>&1; }
-s2=$(sed -n "s/^late2  stock  [0-9]*  \([a-z]*\)  # new-project$/\1/p" "$FLEET_CONF/sets.conf")
+s2=$(sed -n "s/^late2  stock  [0-9]*  \([a-z]*\)  # new-project root=.*/\1/p" "$FLEET_CONF/sets.conf")
 : > "$FLEET_HOME/run/$s2.build.log"
 ok "cleanup: the failed run" 'cleanup late2 --root "$R"'
 ok "cleanup: stopped the set" '[[ $(n "^fleet down late2$") == 1 ]]'
@@ -179,6 +178,81 @@ git -C "$FLEET_CONF" checkout -q sets.conf
 run more --root "$R" --no-commit-set; echo x > "$R/more/x"; git -C "$R/more" add x; git -C "$R/more" commit -qm "feat: more"
 fails "cleanup: a project with work past the first commit" 'cleanup more --root "$R"'
 ok "cleanup: and leaves it" '[[ -d $R/more ]] && grep -q "^more " "$FLEET_CONF/sets.conf"'
+git -C "$FLEET_CONF" checkout -q sets.conf
+
+# --- the sets.conf commit holds only this run's line ---
+run solo1 --root "$R" --no-commit-set              # leaves a marked line uncommitted
+echo "# a hand edit, uncommitted" >> "$FLEET_CONF/sets.conf"
+run solo2 --root "$R" || cat "$T/out" >&2
+ok "two marked lines: the run succeeds" '[[ $(git -C "$FLEET_CONF" log -1 --format=%s) == "feat: add fleet set solo2 (~"* ]]'
+ok "two marked lines: the commit adds only its own line" '[[ $(git -C "$FLEET_CONF" show --format= HEAD -- sets.conf | grep -c "^+[^+]") == 1 ]] && git -C "$FLEET_CONF" show --format= HEAD -- sets.conf | grep -q "^+solo2 " && ! git -C "$FLEET_CONF" show --format= HEAD -- sets.conf | grep -q "^-[^-]"'
+ok "two marked lines: the other line and the hand edit stay uncommitted" 'git -C "$FLEET_CONF" diff HEAD -- sets.conf | grep -q "^+solo1 " && git -C "$FLEET_CONF" diff HEAD -- sets.conf | grep -q "^+# a hand edit" && ! git -C "$FLEET_CONF" diff HEAD -- sets.conf | grep -q "^[-+]solo2"'
+ok "two marked lines: the index holds HEAD" 'git -C "$FLEET_CONF" diff --cached --quiet'
+ok "two marked lines: the commit touched only sets.conf" '[[ $(git -C "$FLEET_CONF" show --format= --name-only HEAD) == sets.conf ]]'
+git -C "$FLEET_CONF" checkout -q sets.conf
+
+# --- --cleanup finds the project by the recorded path, never by --root alone ---
+mkdir -p "$T/elsewhere"
+run lost --root "$R" --no-commit-set || true
+cp -a "$R/lost" "$T/lost-copy"; rm -rf "$R/lost"
+sl=$(awk '$1 == "lost" {print $4}' "$FLEET_CONF/sets.conf")
+fails "cleanup: the set's recorded project dir is missing" 'cleanup lost --root "$R"'
+ok "cleanup: and touches nothing" 'cleanup lost --root "$R"; grep -q "^lost " "$FLEET_CONF/sets.conf" && [[ -d $FLEET_HOME/piers/$sl && -d $FLEET_HOME/snaps/lost && $(n "^fleet") == 0 ]] && ! grep -qw "$sl" "$FLEET_CONF/retired"'
+ok "cleanup: and says why" 'cleanup lost --root "$R"; grep -q "$R/lost" "$T/out"'
+fails "cleanup: another --root than the recorded one" 'cleanup lost --root "$T/elsewhere"'
+mv "$T/lost-copy" "$R/lost"
+sed -i "s/^set=lost$/set=other/" "$R/lost/.new-project"
+fails "cleanup: a marker for another set" 'cleanup lost --root "$R"'
+sed -i "s/^set=other$/set=lost/" "$R/lost/.new-project"
+sed -i "s#^proj=.*#proj=$T/elsewhere/lost#" "$R/lost/.new-project"
+fails "cleanup: a marker for another path" 'cleanup lost --root "$R"'
+sed -i "s#^proj=.*#proj=$R/lost#" "$R/lost/.new-project"
+ok "cleanup: works once the marker matches" 'cleanup lost && [[ ! -e $R/lost && ! -e $FLEET_HOME/piers/$sl ]]'
+git -C "$FLEET_CONF" checkout -q sets.conf
+
+# --- --cleanup refuses a project holding real work ---
+work() { # name setup -> make a project, apply setup, expect a refusal naming why
+  run "$1" --root "$R" --no-commit-set
+  ( cd "$R/$1" && eval "$2" ) >/dev/null 2>&1
+  cleanup "$1" --root "$R"
+}
+for c in "modified|echo x >> README.md|uncommitted" \
+         "untracked|echo x > notes.txt|uncommitted" \
+         "ignored|mkdir -p .urb && echo x > .urb/y|uncommitted" \
+         "branch|git branch other|branch" \
+         "stash|echo x >> README.md && git stash -q|stash" \
+         "remote|git remote add origin https://example.com/x.git|remote" \
+         "commit|echo x > x && git add x && git commit -qm x|HEAD"; do
+  IFS='|' read -r what setup why <<< "$c"
+  ok "cleanup: refuses a project with a $what" '! work "w-$what" "$setup"'
+  ok "cleanup: names it ($what)" 'grep -qi "$why" "$T/out"'
+  ok "cleanup: and leaves it ($what)" '[[ -d $R/w-$what ]] && grep -q "^w-$what " "$FLEET_CONF/sets.conf"'
+done
+git -C "$FLEET_CONF" checkout -q sets.conf
+build_set() { rec "build $name"; mkdir -p "$pier/.urb"; return 1; }
+run nocommit --root "$R" --no-commit-set || true
+echo mine > "$R/nocommit/mine.txt"
+fails "cleanup: a failed run's dir with a file added" 'cleanup nocommit --root "$R"'
+ok "cleanup: and leaves it" '[[ -f $R/nocommit/mine.txt ]]'
+rm "$R/nocommit/mine.txt"
+ok "cleanup: the failed run's dir as made" 'cleanup nocommit --root "$R" && [[ ! -e $R/nocommit ]]'
+build_set() { rec "build $name"; mkdir -p "$pier/.urb" "$FLEET_HOME/snaps/$name"; : > "$FLEET_HOME/snaps/$name/golden.tar.zst"; }
+git -C "$FLEET_CONF" checkout -q sets.conf
+
+# --- --cleanup minors ---
+run up1 --root "$R" --no-commit-set
+su=$(awk '$1 == "up1" {print $4}' "$FLEET_CONF/sets.conf")
+king_pid() { [[ ${1##*/} != "$su" ]] || echo 4242; }
+fails "cleanup: a ship still running after fleet down" 'cleanup up1 --root "$R"'
+ok "cleanup: then deletes nothing and retires nothing" '[[ -d $FLEET_HOME/piers/$su && -d $R/up1 ]] && ! grep -qw "$su" "$FLEET_CONF/retired"'
+unset -f king_pid; source <(sed -n "/^king_pid()/,/^}/p" "$here/fleet/fleet")
+mkdir -p "$FLEET_HOME/claims"; echo someone > "$FLEET_HOME/claims/up1"
+fails "cleanup: a set claimed by someone else" 'cleanup up1 --root "$R"'
+ok "cleanup: and the claim stays" '[[ $(cat "$FLEET_HOME/claims/up1") == someone && -d $R/up1 ]]'
+echo "$FLEET_WHO" > "$FLEET_HOME/claims/up1"
+printf 'bud' > "$FLEET_CONF/retired"   # no newline at the end
+ok "cleanup: a set claimed by this tool" 'cleanup up1 --root "$R" && [[ ! -e $FLEET_HOME/claims/up1 ]]'
+ok "cleanup: the retired append is newline-safe" 'grep -qx bud "$FLEET_CONF/retired" && grep -qx "$su" "$FLEET_CONF/retired"'
 git -C "$FLEET_CONF" checkout -q sets.conf
 
 # --- small things ---
