@@ -145,6 +145,7 @@ marker aaa v1; marker bbb v1
 ok "snap while running" 'fl snap pair base'
 ok "snapshot written" '[[ -f $(snap_path pair base) ]]'
 ok "compaction ran" 'grep -q meld "$(ship_pier pair aaa)/.stub-ops"'
+ok "snap does not roll" '! grep -q roll "$(ship_pier pair aaa)/.stub-ops"'
 ok "snap restarts a running set" 'set_running pair'
 marker aaa v2; marker bbb v2
 ok "reset" 'fl reset pair base'
@@ -177,6 +178,7 @@ ok "claim" 'fl claim pair alice'
 fails "reset a set claimed by another" 'fl --as bob reset pair base'
 ok "release" 'fl release pair'
 ok "chop" 'fl chop pair && [[ $(grep -c chop "$(ship_pier pair aaa)/.stub-ops") -ge 2 ]]'
+ok "chop rolls" 'grep -q roll "$(ship_pier pair aaa)/.stub-ops"'
 ok "down" 'fl down pair'
 # every command must work on a stopped set
 ok "snap of a stopped set" 'fl snap pair cold && [[ -f $(snap_path pair cold) ]] && ! set_running pair'
@@ -188,6 +190,7 @@ ok "down" 'fl down pair'
 rm -rf "$FLEET_HOME/piers/aaa" "$FLEET_HOME/piers/bbb" "$FLEET_HOME/snaps/pair"
 ok "golden" 'fl golden pair'
 ok "golden booted both" 'grep -q booted "$(ship_pier pair bbb)/.stub-ops"'
+ok "golden melds without rolling" 'grep -q meld "$(ship_pier pair bbb)/.stub-ops" && ! grep -q roll "$(ship_pier pair bbb)/.stub-ops"'
 ok "golden linked" '[[ -f $FLEET_HOME/linked ]]'
 ok "golden snapshot" '[[ -f $(snap_path pair golden) ]]'
 ok "golden leaves set running" 'set_running pair'

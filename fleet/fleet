@@ -191,14 +191,21 @@ cmd_up() { need_set "$1"; take_lock "$1"; up_set "$1"; say "set $1 is up"; }
 cmd_down() { need_set "$1"; take_lock "$1"; check_claim "$1"; down_set "$1"; say "set $1 is down"; }
 
 # --- snapshots ---
-compact() { # vere pier; ship must be stopped
-  local op log=$FLEET_HOME/run/$(basename "$2").compact.log
+compact() { # vere pier op...; ship must be stopped
+  local vere=$1 pier=$2 op log=$FLEET_HOME/run/$(basename "$2").compact.log
+  shift 2
   mkdir -p "$FLEET_HOME/run"
-  for op in roll chop meld; do
-    "$1" "$op" "$2" </dev/null >>"$log" 2>&1 || die "vere $op failed on $2 (see $log)"
+  for op in "$@"; do
+    "$vere" "$op" "$pier" </dev/null >>"$log" 2>&1 || die "vere $op failed on $pier (see $log)"
   done
 }
-compact_set() { local s v; v=$(kernel_field "$(set_kernel "$1")" 2); for s in $(set_ships "$1"); do compact "$v" "$(ship_pier "$1" "$s")"; done; }
+# roll adds an epoch holding a snapshot copy, so only fleet chop rolls: it
+# pays off on ships that run between chops and grows an idle pier.
+compact_set() { # set op...
+  local set=$1 s v; shift
+  v=$(kernel_field "$(set_kernel "$set")" 2)
+  for s in $(set_ships "$set"); do compact "$v" "$(ship_pier "$set" "$s")" "$@"; done
+}
 snap_path() { echo "$FLEET_HOME/snaps/$1/$2.tar.zst"; }
 write_snap() { # set name; the set must be stopped
   local out tmp s p args=()
@@ -241,7 +248,7 @@ cmd_snap() { # set [name]
   local name=${2:-$(date +%Y%m%d-%H%M%S)} was=0
   need_set "$1"; take_lock "$1"; check_claim "$1"; check_disk
   set_running "$1" && was=1
-  down_set "$1"; compact_set "$1"; write_snap "$1" "$name"
+  down_set "$1"; compact_set "$1" chop meld; write_snap "$1" "$name"
   (( was )) && up_set "$1"
   return 0
 }
@@ -270,7 +277,7 @@ cmd_chop() { # set|all
   fi
   need_set "$1"; take_lock "$1"; check_claim "$1"
   set_running "$1" && was=1
-  down_set "$1"; compact_set "$1"
+  down_set "$1"; compact_set "$1" roll chop meld
   (( was )) && up_set "$1"
   say "set $1 chopped"
 }
@@ -308,7 +315,7 @@ cmd_golden() { # set
     for s in $(set_ships "$1"); do partial+=" $(ship_pier "$1" "$s")"; done
     die "golden of set $1 failed; partial piers left at$partial; remove them with fleet archive <pier> (or by hand) and run fleet golden $1 again"
   fi
-  down_set "$1"; compact_set "$1"; write_snap "$1" golden
+  down_set "$1"; compact_set "$1" chop meld; write_snap "$1" golden
   up_set "$1"
   say "set $1 is up with a golden snapshot"
 }
