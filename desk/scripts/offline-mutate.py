@@ -34,9 +34,9 @@ SWAPS = [
 
 
 def run(path):
-    out = subprocess.run([sys.executable, os.path.join(HERE, 'scripts/offline-test.py'), path],
+    out = subprocess.run([sys.executable, os.path.join(HERE, 'scripts/hoon-test-kit/offline-test.py'), path],
                          capture_output=True, text=True, cwd=HERE,
-                         env={**os.environ, 'UNIX_LIB': LIB})
+                         env={**os.environ, 'OFFLINE_LIB_unix': LIB})
     m = re.search(r'(\d+) passed, (\d+) failed, of (\d+)', out.stdout)
     return (int(m.group(1)), int(m.group(3))) if m else (0, -1)
 
