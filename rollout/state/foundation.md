@@ -5,7 +5,7 @@
 - tooling 3 fast snapshots: done (fleet --fast snap; 7 s on ~pex)
 - tooling 4 kit merge and offline runner: done except archiving nisfeb/hoon-test-kit (needs your go); hoon-test-kit-nexus is an older copy with nothing unique, left as is
 - tooling 5 dev platform golden: done (built 2026-10-12, branch dev-desk-u)
-- lattice: pending
+- lattice: done dev-platform (lattice worktree ~/software/personal/lattice-dev-platform, 096ccc7; set lattice-dev, ~mec :8120; unpushed)
 - calendar: pending
 - orrery: pending
 - auspex: pending
