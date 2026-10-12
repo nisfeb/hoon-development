@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# u: evaluate Hoon on a fleet ship, or read grubbery and dbug state, from
+# bash. Spec: docs/specs/2026-10-12-dev-desk-and-u-design.md
+set -euo pipefail
+
+U_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+source "$U_DIR/../fleet/fleet"
+# a result is measured on the ship before it is rendered: rendering a big
+# state with sell blocked ~zod for half an hour on 2026-10-12
+U_MAX_BYTES=${U_MAX_BYTES:-65536}
+
+u_target() { # set[:ship] -> "set ship"
+  local set=${1%%:*} ship
+  need_set "$set"
+  if [[ $1 == *:* ]]; then ship=${1#*:}; else ship=$(set_ships "$set" | head -1); fi
+  ship_port "$set" "$ship" >/dev/null
+  echo "$set $ship"
+}
+
+u_wrap() { # mode hoon -> one-line thread source returning [%ok text] or [%big n]
+  local render
+  case $1 in
+    sell) render='(crip (zing (join "\0a" (~(win re (sell v)) 0 120))))' ;;
+    text) render='!<(@t v)' ;;
+    *) die "u_wrap: unknown mode $1" ;;
+  esac
+  printf '%s\n' "=/  m  (strand ,vase)  ;<  =bowl  bind:m  get-bowl  =/  our  our.bowl  =/  now  now.bowl  =/  v=vase  !>($2)  =/  n=@ud  (met 3 (jam q.v))  ?:  (gth n $U_MAX_BYTES)  (pure:m !>([%big n]))  (pure:m !>([%ok $render]))"
+}
+
+u_text() { # vere's printed atom ('quoted', %term, decimal, 0xhex) -> text
+  python3 -I -c '
+import re, sys
+s = sys.argv[1]
+if s.startswith("\x27"):
+    sys.stdout.write(re.sub(r"\\(.)", r"\1", s[1:-1]))
+elif s.startswith("%"):
+    sys.stdout.write(s[1:])
+else:
+    n = int(s.replace(".", ""), 0)
+    sys.stdout.write(n.to_bytes((n.bit_length() + 7) // 8, "little").decode("utf-8", "replace"))
+' "$1"
+}
+
+u_leaves() { # a failed thread line -> its %leaf texts, one per line
+  python3 -I -c '
+import re, sys
+for m in re.findall(r"%leaf ((?:\d+ )*)0\]", sys.argv[1]):
+    print("".join(chr(int(c)) for c in m.split()))
+' "$1"
+}
+
+u_print() { # khan result line -> text on stdout (0), or error on stderr (1)
+  local re_ok='^\[0 %avow 0 %noun \[%ok (.+)\]\]$' re_big='^\[0 %avow 0 %noun \[%big ([0-9.]+)\]\]$'
+  if [[ $1 =~ $re_ok ]]; then u_text "${BASH_REMATCH[1]}"; echo; return 0; fi
+  if [[ $1 =~ $re_big ]]; then
+    echo "u: the result is ${BASH_REMATCH[1]//./} bytes, over the $U_MAX_BYTES-byte cap; narrow the query (or raise U_MAX_BYTES with care)" >&2
+    return 1
+  fi
+  [[ -n $1 ]] || { echo "u: the ship did not answer" >&2; return 1; }
+  local leaves; leaves=$(u_leaves "$1")
+  if [[ -n $leaves ]]; then echo "$leaves" >&2; else echo "u: ${1:0:300}" >&2; fi
+  return 1
+}
+
+u_eval() { # set ship mode hoon
+  local pier vere out
+  pier=$(ship_pier "$1" "$2"); vere=$(kernel_field "$(set_kernel "$1")" 2)
+  [[ -S $pier/.urb/conn.sock ]] || die "~$2 is not running; run: fleet up $1"
+  out=$(khan "$vere" "$pier" "$(u_wrap "$3" "$4")") || true
+  u_print "$out"
+}
+
+u_usage() {
+  cat >&2 <<'USAGE'
+usage: u SET[:SHIP] '<hoon>'        evaluate Hoon (our, now, bowl are bound)
+       u SET[:SHIP] tree [PATH]     grubbery tree under PATH (default /)
+       u SET[:SHIP] kids [PATH]     grubbery file names at PATH
+       u SET[:SHIP] file PATH       one grubbery file, as json
+       u SET[:SHIP] state AGENT     a Gall agent's state through stock dbug
+USAGE
+  exit 2
+}
+
+main() {
+  (( $# >= 2 )) || u_usage
+  local t set ship
+  t=$(u_target "$1") || exit 1
+  set=${t% *}; ship=${t#* }
+  shift
+  case $1 in
+    *) (( $# == 1 )) || u_usage; u_eval "$set" "$ship" sell "$1" ;;
+  esac
+}
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi
