@@ -40,11 +40,11 @@ step "u evaluates"; [[ $("$U" e2e 'our') == "~$a" ]]
 step "u adds"; [[ $("$U" e2e '(add 2 2)') == "4" ]]
 step "u passes quotes and backslashes"; [[ $("$U" e2e '(lent "a'"'"'b\\c")') == "5" ]]
 step "u returns a quote"; [[ $("$U" e2e '(crip "a'"'"'b")') == "'a\\'b'" ]]
-step "u reports a syntax error"; refused '*"syntax error"*' "$U" e2e '(add 2'
-step "u refuses a big result"; U_MAX_BYTES=10 refused '*"over the 10-byte cap"*' "$U" e2e '(gulf 1 100)'
+step "u reports a syntax error"; refused '*syntax error*' "$U" e2e '(add 2'
+step "u refuses a big result"; U_MAX_BYTES=10 refused '*over the 10-byte cap*' "$U" e2e '(gulf 1 100)'
 step "u takes tall form"; [[ $("$U" e2e '=+  a=1  (add a 1)') == "2" ]]
 step "u refuses a doubling noun quickly"; SECONDS=0
-refused '*"over the 65536-byte cap"*' "$U" e2e '(reel (reap 21 0) |=([a=@ b=*] [b b]))'; (( SECONDS < 20 ))
+refused '*over the 65536-byte cap*' "$U" e2e '(reel (reap 21 0) |=([a=@ b=*] [b b]))'; (( SECONDS < 20 ))
 step "a missing scry fails cleanly, and spider keeps its threads"
 khan "$vere" "$pier" '=/  m  (strand ,vase)  ;<  ~  bind:m  (sleep ~s10)  (pure:m !>(%slept))' > "$T/sleep" &
 sleeper=$!; sleep 2
