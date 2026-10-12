@@ -65,6 +65,11 @@ for m in re.findall(r"%leaf ((?:\d+ )*)0\]", sys.argv[1]):
 
 u_print() { # khan result line -> text on stdout (0), or error on stderr (1)
   local re_ok='^\[0 %avow 0 %noun \[%ok (.+)\]\]$' re_big='^\[0 %avow 0 %noun \[%big ([0-9.]+)\]\]$'
+  # vere prints a real [%ok text] as the bare tail "27503 text" (27503 is %ok)
+  # and [%big n] as "%big n"
+  local re_ok2='^\[0 %avow 0 %noun (%ok|27503) (.+)\]$' re_big2='^\[0 %avow 0 %noun %big ([0-9.]+)\]$'
+  [[ $1 =~ $re_ok2 ]] && set -- "[0 %avow 0 %noun [%ok ${BASH_REMATCH[2]}]]"
+  [[ $1 =~ $re_big2 ]] && set -- "[0 %avow 0 %noun [%big ${BASH_REMATCH[1]}]]"
   if [[ $1 =~ $re_ok ]]; then
     local txt
     if txt=$(u_text "${BASH_REMATCH[1]}" 2>/dev/null); then echo "$txt"; return 0; fi
