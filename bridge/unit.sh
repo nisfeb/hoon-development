@@ -86,6 +86,10 @@ ok "real vere ok form" '[[ $(u_print "[0 %avow 0 %noun 27503 '"'"'%.y'"'"']") ==
 ok "real vere big form in hex" '(u_print "[0 %avow 0 %noun %big 0xf2aa0e]" 2>&1 || true) | grep -q "15903246 bytes"'
 ok "real vere big form" '(u_print "[0 %avow 0 %noun %big 184]" 2>&1 || true) | grep -q "184 bytes"'
 
+# --- platform guard ---
+mkdir -p "$FLEET_HOME/snaps/pair"; : > "$FLEET_HOME/snaps/pair/golden.tar.zst"
+ok "build refuses a set that has a golden" '! out=$(PLATFORM_SET=pair FLEET_HOME=$FLEET_HOME FLEET_CONF=$FLEET_CONF "$here/../platform/build.sh" 2>&1) && [[ $out == *"already has a golden"* ]]'
+
 # --- summary ---
 echo "unit: $pass passed, $fail failed"
 (( fail == 0 ))
