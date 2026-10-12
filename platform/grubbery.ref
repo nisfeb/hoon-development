@@ -1,0 +1,8 @@
+nisfeb/grubbery eed73a6bfb8c 4
+# repo, commit, and how many files under /code grubbery reports as not
+# compiled at this pin (build.sh fails on any other count). The four,
+# none used by the platform (see README.md):
+#   /code/mar/calendar.hoon        missing import /lib/calendar.hoon
+#   /code/mar/calendar-cache.hoon  missing import /lib/calendar.hoon
+#   /code/lib/unv.hoon             -find.^fief (no fief in this kernel)
+#   /code/mar/urb-wallet.hoon      depends on /lib/unv.hoon

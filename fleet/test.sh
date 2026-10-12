@@ -6,6 +6,8 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 read -r -a ships <<<"${FLEET_TEST_SHIPS:-dem ret}"
 T=$HOME/fleet/e2e.$$
+# the platform set (dev, ~pex) is read, never written, for the grubbery step
+P=${FLEET_TEST_PLATFORM:-dev} P_HOME=${FLEET_HOME:-$HOME/fleet} P_CONF=${FLEET_CONF:-$here}
 export FLEET_HOME=$T/home FLEET_CONF=$T/conf FLEET_SESSION=fleet-e2e-$$ FLEET_MIN_FREE_GB=${FLEET_MIN_FREE_GB:-10}
 F=$here/fleet
 for s in "${ships[@]}"; do
@@ -26,8 +28,38 @@ reads() { # value: poll until the file holds it
     sleep 2
   done; return 1; }
 step() { echo "== $*"; }
+refused() { # glob cmd...: cmd must fail, and its output must match glob
+  local out
+  if out=$("${@:2}" 2>&1); then echo "should have failed: ${*:2}" >&2; return 1; fi
+  [[ $out == $1 ]] || { echo "unexpected output: ${out:0:300}" >&2; return 1; }
+}
 
 step "golden (boots ${ships[*]} and links them)"; "$F" golden e2e
+U=$here/../bridge/u
+step "u evaluates"; [[ $("$U" e2e 'our') == "~$a" ]]
+step "u adds"; [[ $("$U" e2e '(add 2 2)') == "4" ]]
+step "u passes quotes and backslashes"; [[ $("$U" e2e '(lent "a'"'"'b\\c")') == "5" ]]
+step "u returns a quote"; [[ $("$U" e2e '(crip "a'"'"'b")') == "'a\\'b'" ]]
+step "u reports a syntax error"; refused '*syntax error*' "$U" e2e '(add 2'
+step "u refuses a big result"; U_MAX_BYTES=10 refused '*over the 10-byte cap*' "$U" e2e '(gulf 1 100)'
+step "u takes tall form"; [[ $("$U" e2e '=+  a=1  (add a 1)') == "2" ]]
+step "u refuses a doubling noun quickly"; SECONDS=0
+refused '*over the 65536-byte cap*' "$U" e2e '(reel (reap 21 0) |=([a=@ b=*] [b b]))'; (( SECONDS < 20 ))
+step "a missing scry fails cleanly, and spider keeps its threads"
+khan "$vere" "$pier" '=/  m  (strand ,vase)  ;<  ~  bind:m  (sleep ~s10)  (pure:m !>(%slept))' > "$T/sleep" &
+sleeper=$!; sleep 2
+refused "u: nope is not running on this ship" "$U" e2e state nope
+refused "u: dojo does not use dbug" "$U" e2e state dojo
+refused "u: grubbery is not running on this ship" "$U" e2e file /code/x.json
+refused "u: file needs a path that names a file, got: '/'" "$U" e2e file /
+wait "$sleeper"; grep -q '%slept' "$T/sleep"
+if FLEET_HOME=$P_HOME FLEET_CONF=$P_CONF "$U" "$P" our >/dev/null 2>&1; then
+  step "u reads a dotted grubbery file on set $P"
+  [[ $(FLEET_HOME=$P_HOME FLEET_CONF=$P_CONF "$U" "$P" file /code/mar/md.hoon) == *"++  grab"* ]]
+  [[ $(FLEET_HOME=$P_HOME FLEET_CONF=$P_CONF "$U" "$P" kids /sys/ames/usergroups/public.grp) == *'"man.md"'* ]]
+else
+  step "skipped: u reads a dotted grubbery file (set $P is not up)"
+fi
 # every command must also work on a stopped set
 step "down"; "$F" down e2e
 step "reset a stopped set to golden"; "$F" reset e2e
