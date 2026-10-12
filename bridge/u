@@ -5,6 +5,7 @@ set -euo pipefail
 
 U_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 source "$U_DIR/../fleet/fleet"
+die() { echo "u: $*" >&2; exit 1; }
 # a result is measured on the ship before it is rendered: rendering a big
 # state with sell blocked ~zod for half an hour on 2026-10-12
 U_MAX_BYTES=${U_MAX_BYTES:-65536}
@@ -24,14 +25,24 @@ u_target() { # set[:ship] -> "set ship"
   echo "$set $ship"
 }
 
-u_wrap() { # mode hoon -> one-line thread source returning [%ok text] or [%big n]
-  local render
+U_HEAD='=/  m  (strand ,vase)  ;<  =bowl  bind:m  get-bowl  =/  our  our.bowl  =/  now  now.bowl  '
+U_SELL='=/  v=vase  !>  '  # tall, so the expression may be wide or tall
+u_wrap() { # mode hoon -> one-line thread source returning [%ok text],
+  # [%big n] or [%fail why]. sell: hoon is any expression. each: hoon is a
+  # guarded read of type (each [mark vase] @t), rendered by its mark.
+  local cap render
+  cap=$(u_dots "$U_MAX_BYTES")
+  render='(crip (zing (join "\0a" (~(win re (sell v)) 0 120))))'
+  # the cap is checked on the noun's expanded size before anything renders
+  # it: jam shares repeated subtrees, so a doubling noun jams to a few bytes
+  # and still renders forever. The walk counts cells and atom bytes and
+  # stops as soon as it passes the cap, so it costs at most the cap.
+  local cap_check="=/  w=@ud  =/  s=(list *)  ~[q.v]  =|  k=@ud  |-  ^-  @ud  ?:  (gth k $cap)  k  ?~  s  k  ?@  i.s  \$(k (add k (max 1 (met 3 i.s))), s t.s)  \$(k +(k), s [-.i.s +.i.s t.s])  ?:  (gth w $cap)  (pure:m !>([%big w]))  =/  n=@ud  (met 3 (jam q.v))  ?:  (gth n $cap)  (pure:m !>([%big n]))"
   case $1 in
-    sell) render='(crip (zing (join "\0a" (~(win re (sell v)) 0 120))))' ;;
-    text) render='!<(@t v)' ;;
+    sell) printf '%s\n' "$U_HEAD$U_SELL$2  $cap_check  (pure:m !>([%ok $render]))" ;;
+    each) printf '%s\n' "$U_HEAD=/  r=(each [@ta vase] @t)  $2  ?:  ?=(%| -.r)  (pure:m !>([%fail p.r]))  =/  mak=@ta  -.p.r  =/  v=vase  +.p.r  $cap_check  %-  pure:m  !>  :-  %ok  ?+  mak  $render  %mime  \`@t\`q.q:;;(mime q.v)  %hoon  ;;(@t q.v)  %txt  (of-wain:format ;;(wain q.v))  %json  (en:json:html ;;(json q.v))  ==" ;;
     *) die "u_wrap: unknown mode $1" ;;
   esac
-  printf '%s\n' "=/  m  (strand ,vase)  ;<  =bowl  bind:m  get-bowl  =/  our  our.bowl  =/  now  now.bowl  =/  v=vase  !>($2)  =/  n=@ud  (met 3 (jam q.v))  ?:  (gth n $(u_dots "$U_MAX_BYTES"))  (pure:m !>([%big n]))  (pure:m !>([%ok $render]))"
 }
 
 u_text() { # vere's printed atom ('quoted', %term, decimal, 0xhex) -> text
@@ -52,25 +63,35 @@ except Exception:
 ' "$1"
 }
 
-u_leaves() { # a failed thread line -> its %leaf texts, one per line
+u_leaves() { # a failed thread line [offset length] -> its leading %leaf texts
+  # only the leaves before the first trace frame: the frames are the
+  # wrapper's, not the user's. A {line col} leaf is made relative to the
+  # user's expression, which starts at offset in the thread source.
   python3 -I -c '
 import re, sys
-for m in re.findall(r"%leaf ((?:\d+ )*)0\]", sys.argv[1]):
+line, off, n = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+head = re.split(r"\[%(?:rose|palm) ", line, maxsplit=1)[0]
+for m in re.findall(r"%leaf ((?:\d+ )*)0\]", head):
     try:
-        print(bytes(int(c) for c in m.split()).decode("utf-8", "replace"))
+        t = bytes(int(c) for c in m.split()).decode("utf-8", "replace")
     except Exception:
-        pass
-' "$1"
+        continue
+    pos = re.fullmatch(r"\{1 (\d+)\}", t)
+    if pos and off:
+        t = "{1 %d}" % max(1, min(int(pos.group(1)) - off, n + 1))
+    print(t)
+' "$1" "${2:-0}" "${3:-0}"
 }
 
-u_print() { # khan result line -> text on stdout (0), or error on stderr (1)
+u_print() { # khan result line [offset length] -> text on stdout (0), or error on stderr (1)
   local re_ok='^\[0 %avow 0 %noun \[%ok (.+)\]\]$' re_big='^\[0 %avow 0 %noun \[%big ([0-9.]+)\]\]$'
   # vere prints a real [%ok text] as the bare tail "27503 text" (27503 is %ok)
   # and [%big n] as "%big n"
   local re_ok2='^\[0 %avow 0 %noun (%ok|27503) (.+)\]$' re_big2='^\[0 %avow 0 %noun %big (0x[0-9a-f.]+|[0-9.]+)\]$'
-  [[ $1 =~ $re_ok2 ]] && set -- "[0 %avow 0 %noun [%ok ${BASH_REMATCH[2]}]]"
+  local re_fail='^\[0 %avow 0 %noun \[?%fail (.+[^]])\]?\]$'
+  [[ $1 =~ $re_ok2 ]] && set -- "[0 %avow 0 %noun [%ok ${BASH_REMATCH[2]}]]" "${@:2}"
   if [[ $1 =~ $re_big2 ]]; then # vere prints large atoms in hex
-    local n=${BASH_REMATCH[1]//./}; set -- "[0 %avow 0 %noun [%big $((n))]]"
+    local n=${BASH_REMATCH[1]//./}; set -- "[0 %avow 0 %noun [%big $((n))]]" "${@:2}"
   fi
   if [[ $1 =~ $re_ok ]]; then
     local txt
@@ -78,30 +99,55 @@ u_print() { # khan result line -> text on stdout (0), or error on stderr (1)
     echo "u: ${1:0:300}" >&2; return 1
   fi
   if [[ $1 =~ $re_big ]]; then
-    echo "u: the result is ${BASH_REMATCH[1]//./} bytes, over the $U_MAX_BYTES-byte cap; narrow the query (or raise U_MAX_BYTES with care)" >&2
+    echo "u: the result is at least ${BASH_REMATCH[1]//./} bytes, over the $U_MAX_BYTES-byte cap; narrow the query (or raise U_MAX_BYTES with care)" >&2
     return 1
   fi
-  [[ -n $1 ]] || { echo "u: the ship did not answer" >&2; return 1; }
-  local leaves; leaves=$(u_leaves "$1")
+  if [[ $1 =~ $re_fail ]]; then
+    local why
+    why=$(u_text "${BASH_REMATCH[1]}" 2>/dev/null) || why=${BASH_REMATCH[1]}
+    echo "u: $why" >&2; return 1
+  fi
+  [[ -n $1 ]] || { echo "u: no answer in 20 s; the thread may still be running" >&2; return 1; }
+  # a .^ that misses blocks the thread, and spider cancels it (and, on vere
+  # 4.6, every other running thread on the ship)
+  if [[ $1 == '[0 %avow 1 %thread-fail %cancelled 0]' ]]; then
+    echo "u: the scry failed (missing path, or no conversion)" >&2; return 1
+  fi
+  local leaves; leaves=$(u_leaves "$1" "${2:-0}" "${3:-0}")
   if [[ -n $leaves ]]; then echo "$leaves" >&2; else echo "u: ${1:0:300}" >&2; fi
   return 1
 }
 
 u_eval() { # set ship mode hoon
-  local pier vere out
+  local pier vere out off=0
   pier=$(ship_pier "$1" "$2"); vere=$(kernel_field "$(set_kernel "$1")" 2)
   [[ -S $pier/.urb/conn.sock ]] || die "~$2 is not running; run: fleet up $1"
   out=$(khan "$vere" "$pier" "$(u_wrap "$3" "$4")") || true
-  u_print "$out"
+  [[ $3 == sell ]] && off=$(( ${#U_HEAD} + ${#U_SELL} ))
+  u_print "$out" "$off" "${#4}"
 }
 
-u_scry_path() { # app rest -> Hoon path to a Gall %x scry of app
-  echo "/(scot %p our)/$1/(scot %da now)/$2"
+# Guarded reads. A .^ that misses (no agent, no file, no conversion) does not
+# fail the thread: it blocks, and spider cancels every running thread on the
+# ship. So each read below first checks, with scries that always answer, that
+# what it reads is there, and reads files in their own mark (no conversion).
+# Paths are built at runtime with stab, so dotted names (md.hoon) parse.
+U_GRUB='=/  pre=path  /(scot %p our)/grubbery/(scot %da now)  ?.  .^(? %gu (snoc pre %$))  [%| '"'grubbery is not running on this ship'"']  '
+u_list_hoon() { # tree|kids path -> guarded read of grubbery's json listing
+  local p=/${2#/}
+  p=${p%/}
+  echo "$U_GRUB[%& %json !>(.^(json %gx (weld pre (weld /peek/$1 (snoc (stab '${p:-/}') %json)))))]"
 }
-u_grub_path() { # peek-kind [path] -> grubbery peek path ending in the json mark
-  local p=${2:-/}
-  p=${p#/}; p=${p%/}
-  echo "peek/$1${p:+/$p}/json"
+u_file_hoon() { # path -> guarded read of one grubbery file, in its own mark
+  local dir=${1%/*} name=${1##*/}
+  echo "$U_GRUB=/  dir=path  (stab '${dir:-/}')  =/  t  .^([fil=(unit [* files=(map @ta [* @ta])]) *] %gx (weld pre (weld /peek/tree (snoc dir %tree))))  =/  b=(unit [* mak=@ta])  ?~(fil.t ~ (~(get by files.u.fil.t) '$name'))  ?~  b  [%| 'no grubbery file at $1']  [%& mak.u.b !>(.^(* %gx (weld pre (weld /peek/file (snoc (snoc dir '$name') mak.u.b)))))]"
+}
+u_state_hoon() { # agent -> guarded read of its state through dbug
+  # an agent without dbug crashes the /dbug scry, so look for agent:dbug in
+  # its source first. dbug answers with the +on-save vase: its type renders
+  # the state, and only the state noun is measured against the cap (the
+  # type is huge once expanded)
+  echo "=/  pre=path  /(scot %p our)/$1/(scot %da now)  ?.  .^(? %gu (snoc pre %$))  [%| '$1 is not running on this ship']  =/  src=path  /(scot %p our)/(scot %tas .^(@tas %gd (snoc pre %$)))/(scot %da now)/app/$1/hoon  ?.  .^(? %cu src)  [%| 'no /app/$1.hoon to check for dbug']  ?~  (find \"agent:dbug\" (trip .^(@t %cx src)))  [%| '$1 does not use dbug']  [%& %state .^(vase %gx (weld pre /dbug/state/noun))]"
 }
 
 u_check_path() { # path -> die unless a plain grubbery path (no Hoon can get in)
@@ -114,9 +160,9 @@ u_check_agent() { # name -> die unless a Gall agent name
 u_usage() {
   cat >&2 <<'USAGE'
 usage: u SET[:SHIP] '<hoon>'        evaluate Hoon (our, now, bowl are bound)
-       u SET[:SHIP] tree [PATH]     grubbery tree under PATH (default /)
-       u SET[:SHIP] kids [PATH]     grubbery file names at PATH
-       u SET[:SHIP] file PATH       one grubbery file, as json
+       u SET[:SHIP] tree [PATH]     grubbery tree under PATH (default /), as json
+       u SET[:SHIP] kids [PATH]     grubbery file names at PATH, as json
+       u SET[:SHIP] file PATH       one grubbery file, as text (or a noun)
        u SET[:SHIP] state AGENT     a Gall agent's state through stock dbug
 USAGE
   exit 2
@@ -132,15 +178,16 @@ main() {
     tree|kids)
       (( $# <= 2 )) || u_usage
       u_check_path "${2:-/}"
-      u_eval "$set" "$ship" text "(en:json:html .^(json %gx $(u_scry_path grubbery "$(u_grub_path "$1" "${2:-/}")")))" ;;
+      u_eval "$set" "$ship" each "$(u_list_hoon "$1" "${2:-/}")" ;;
     file)
       (( $# == 2 )) || u_usage
       u_check_path "$2"
-      u_eval "$set" "$ship" text "(en:json:html .^(json %gx $(u_scry_path grubbery "$(u_grub_path file "$2")")))" ;;
+      [[ -n ${2##*/} ]] || die "file needs a path that names a file, got: '$2'"
+      u_eval "$set" "$ship" each "$(u_file_hoon "/${2#/}")" ;;
     state)
       (( $# == 2 )) || u_usage
       u_check_agent "$2"
-      u_eval "$set" "$ship" sell ".^(* %gx $(u_scry_path "$2" dbug/state/noun))" ;;
+      u_eval "$set" "$ship" each "$(u_state_hoon "$2")" ;;
     *)
       (( $# == 1 )) || u_usage
       u_eval "$set" "$ship" sell "$1" ;;
