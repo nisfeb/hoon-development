@@ -3,7 +3,7 @@
 - tooling 1 quick mode: done (branch rollout-tooling; full 423 s, quick 215 s)
 - tooling 2 snapshots after setup: done (docs; fleet snap/reset already take names)
 - tooling 3 fast snapshots: done (fleet --fast snap; 7 s on ~pex)
-- tooling 4 kit merge and offline runner: pending
+- tooling 4 kit merge and offline runner: done except archiving nisfeb/hoon-test-kit (needs your go); hoon-test-kit-nexus is an older copy with nothing unique, left as is
 - tooling 5 dev platform golden: done (built 2026-10-12, branch dev-desk-u)
 - lattice: pending
 - calendar: pending
