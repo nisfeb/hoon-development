@@ -9,7 +9,7 @@
 - calendar: done dev-platform (calendar worktree ~/software/personal/calendar-dev-platform, 6124feb on v31 9ebff35; set calendar, ~rux :8121; 76 tests offline and on ship; unpushed)
 - orrery: done dev-platform (orrery worktree ~/software/personal/orrery-dev-platform, 7a7053f on v103 3f54c93; set orrery, ~wyl :8122; 249 tests offline and on ship; key/mcp/page gates ALL OK; unpushed)
 - auspex: done dev-platform (auspex worktree ~/software/personal/auspex-dev-platform, 94ae1e8 on 19 c8e6b9f; set auspex, ~nep :8123; ship 202, offline web 52 (other 3 suites need kelvin 408 zuse); api-matrix OK; xship needs a 2nd ship; unpushed)
-- armillary: pending
+- armillary: done dev-platform (armillary worktree ~/software/personal/armillary-dev-platform, 1e11cbd on v28 bce9167; set armillary-dev, ~syx :8124 + ~dyr :8125, two ships via build.sh c4ab69a; 167 tests offline and on ship; api-matrix 194, ship-matrix 219 (two ships), page-smoke 15 ALL OK; unpushed)
 - register: pending
 - mud: pending
 - ecash: pending
