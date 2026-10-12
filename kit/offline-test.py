@@ -11,7 +11,8 @@ usage: offline-test.py tests/lib/foo.hoon [arm ...]
 
 Each /+ import NAME is found, in order, in:
   1. hoon-test.conf's FILES (an entry SRC=lib/NAME.hoon) and LIBS
-     (an entry ending in NAME.hoon),
+     (an entry ending in NAME.hoon); for a /-, a FILES entry
+     SRC=sur/NAME.hoon,
   2. ./lib/NAME.hoon, ./lib/A/B.hoon for NAME a-b, the same under CODE,
      then ./vendor/NAME.hoon,
   3. hoon-test.conf's SHIP_FILES (an entry DESK:lib/NAME.hoon), read
@@ -68,11 +69,15 @@ def find(name, c, sur=False):
     if env and not sur:
         return env
     top = 'sur' if sur else 'lib'
+    for entry in c.get('FILES', '').split():
+        src, _, dest = entry.partition('=')
+        d = dest or src
+        if os.path.basename(d) != name + '.hoon':
+            continue
+        # a /- takes only a FILES entry placed under sur/
+        if not sur or os.path.basename(os.path.dirname(d)) == 'sur':
+            return src
     if not sur:
-        for entry in c.get('FILES', '').split():
-            src, _, dest = entry.partition('=')
-            if os.path.basename(dest or src) == name + '.hoon':
-                return src
         for src in c.get('LIBS', '').split():
             if os.path.basename(src) == name + '.hoon':
                 return src
