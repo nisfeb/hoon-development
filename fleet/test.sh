@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
-# test.sh: fleet's whole lifecycle on two real throwaway fake ships.
-# Takes 10 to 15 minutes, mostly the boot. Needs the stock kernel in
-# kernels.conf. FLEET_TEST_SHIPS picks the names (default: dem ret).
+# test.sh [--full]: fleet's whole lifecycle on two real throwaway fake
+# ships. Needs the stock kernel in kernels.conf. FLEET_TEST_SHIPS picks
+# the names (default: dem ret).
+# Quick by default: it restores the set from a cached golden (about a
+# minute). --full boots from the pill (10 to 15 minutes) and refreshes the
+# cache; run it when fleet's boot path changes. A missing or stale cache
+# (other ship names or another vere binary) also means a full run.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
+full=0; [[ ${1:-} == --full ]] && full=1
+CACHE=${FLEET_TEST_CACHE:-$HOME/fleet/e2e-cache}
 read -r -a ships <<<"${FLEET_TEST_SHIPS:-dem ret}"
 T=$HOME/fleet/e2e.$$
 # the platform set (dev, ~pex) is read, never written, for the grubbery step
@@ -34,7 +40,21 @@ refused() { # glob cmd...: cmd must fail, and its output must match glob
   [[ $out == $1 ]] || { echo "unexpected output: ${out:0:300}" >&2; return 1; }
 }
 
-step "golden (boots ${ships[*]} and links them)"; "$F" golden e2e
+# the cache is only good for the same ship names and the same vere binary
+key="${ships[*]} $(sha256sum "$vere" | cut -c1-16)"
+if (( !full )) && [[ -f $CACHE/golden.tar.zst && $(cat "$CACHE/key" 2>/dev/null) == "$key" ]]; then
+  step "restore ${ships[*]} from the cached golden"
+  mkdir -p "$(dirname "$(snap_path e2e golden)")"
+  command cp -f "$CACHE/golden.tar.zst" "$(snap_path e2e golden)"
+  "$F" reset e2e
+else
+  (( full )) || step "no usable cached golden in $CACHE: running in full"
+  step "golden (boots ${ships[*]} and links them)"; "$F" golden e2e
+  mkdir -p "$CACHE"
+  command cp -f "$(snap_path e2e golden)" "$CACHE/golden.tar.zst.part"
+  mv "$CACHE/golden.tar.zst.part" "$CACHE/golden.tar.zst"
+  echo "$key" > "$CACHE/key"
+fi
 U=$here/../bridge/u
 step "u evaluates"; [[ $("$U" e2e 'our') == "~$a" ]]
 step "u adds"; [[ $("$U" e2e '(add 2 2)') == "4" ]]

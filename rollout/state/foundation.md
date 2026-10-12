@@ -1,0 +1,19 @@
+# Rollout state on foundation
+
+- tooling 1 quick mode: done (branch rollout-tooling; full 423 s, quick 215 s)
+- tooling 2 snapshots after setup: pending
+- tooling 3 fast snapshots: pending
+- tooling 4 kit merge and offline runner: pending
+- tooling 5 dev platform golden: done (built 2026-10-12, branch dev-desk-u)
+- lattice: pending
+- calendar: pending
+- orrery: pending
+- auspex: pending
+- armillary: pending
+- register: pending
+- mud: pending
+- ecash: pending
+- reins: pending
+- furum: pending
+- grubbery: pending
+- trunk: pending
