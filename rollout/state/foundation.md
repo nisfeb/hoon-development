@@ -6,7 +6,7 @@
 - tooling 4 kit merge and offline runner: done except archiving nisfeb/hoon-test-kit (needs your go); hoon-test-kit-nexus is an older copy with nothing unique, left as is
 - tooling 5 dev platform golden: done (built 2026-10-12, branch dev-desk-u)
 - lattice: done dev-platform (lattice worktree ~/software/personal/lattice-dev-platform, 096ccc7; set lattice-dev, ~mec :8120; unpushed)
-- calendar: pending
+- calendar: done dev-platform (calendar worktree ~/software/personal/calendar-dev-platform, 6124feb on v31 9ebff35; set calendar, ~rux :8121; 76 tests offline and on ship; unpushed)
 - orrery: pending
 - auspex: pending
 - armillary: pending
