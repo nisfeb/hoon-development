@@ -338,12 +338,9 @@ cmd_adopt() { # pier set
   [[ ! -f $(snap_path "$set" golden) || $FORCE == 1 ]] || die "set $set already has a golden snapshot (use --force to replace it)"
   set_running "$set" && was=1
   down_set "$set"
-  # compaction deletes old epochs, so keep them first. The first pre-adopt is
-  # the only uncompacted copy: a rerun after a failed compaction, or a
-  # --force re-adopt, must never overwrite it.
-  if [[ -f $(snap_path "$set" pre-adopt) ]]; then say "keeping the existing pre-adopt snapshot of set $set"
-  else write_snap "$set" pre-adopt; fi
-  compact_set "$set"; write_snap "$set" golden
+  # no compaction: roll grows an idle pier and chop needs a third epoch, so
+  # the golden is the pier exactly as found. fleet chop compacts on request.
+  write_snap "$set" golden
   (( was )) && up_set "$set"
   say "adopted $pier into set $set"
 }

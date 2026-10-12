@@ -72,7 +72,7 @@ Ship `i` of a set (counting from 0) gets HTTP port `port + i`. A `path=` entry p
 | `fleet reset <set> [name]` | Restore a snapshot (default `golden`) and start the set |
 | `fleet chop <set\|all>` | Stop, compact, restart if it was running |
 | `fleet claim <set> <who>` / `fleet release <set>` | Mark a set in use, or clear the mark |
-| `fleet adopt <pier> <set>` | Register an existing pier in place, snapshot it uncompacted as `pre-adopt` (an existing `pre-adopt` is kept, never overwritten), then compact and snapshot as `golden` |
+| `fleet adopt <pier> <set>` | Register an existing pier in place and snapshot it as `golden`, exactly as found (no compaction) |
 | `fleet archive <pier>` | Tar and verify a pier, then delete it after a y/N prompt |
 
 ## Mechanics
@@ -87,7 +87,7 @@ Ship `i` of a set (counting from 0) gets HTTP port `port + i`. A `path=` entry p
 
 **Stopping.** SIGTERM to the vere king process, then wait up to 60 seconds for it to exit. fleet never sends SIGKILL, since a killed ship can corrupt its loom snapshot. A ship that does not stop is reported and left running, and the command fails.
 
-**Compacting.** With the ship stopped: `vere roll`, `vere chop`, `vere meld`. Roll starts a new epoch, and chop keeps only the newest two epochs, so roll then chop drops everything older than the epoch that was current. Meld shrinks the snapshot.
+**Compacting.** With the ship stopped: `vere roll`, `vere chop`, `vere meld`. Each epoch holds its own snapshot copy, chop keeps the newest two epochs, and vere refuses to roll an epoch with no events. So on a stopped pier roll adds a snapshot-sized epoch and chop removes only an epoch older than the previous one: compaction pays off on ships that run between compactions, and grows an idle pier (measured 2026-10-11: ~bus 113M to 245M). Meld shrinks the snapshot. adopt does not compact for this reason.
 
 **Snapshotting.** With every ship in the set stopped and compacted, `tar` the piers into one archive piped through `zstd`, written to a temp name and renamed into place only after `zstd -t` passes.
 

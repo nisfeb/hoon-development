@@ -201,15 +201,14 @@ ok "failed golden wrote no snapshot" '[[ ! -f $(snap_path pair golden) ]]'
 rm -rf "$FLEET_HOME/piers/aaa" "$FLEET_HOME/piers/bbb"
 
 # --- adopt and archive ---
-mkdir -p "$T/elsewhere/ccc/.urb"; echo old > "$T/elsewhere/ccc/marker"
+mkdir -p "$T/elsewhere/ccc/.urb"; echo old > "$T/elsewhere/ccc/marker"; echo booted > "$T/elsewhere/ccc/.stub-ops"
 ok "adopt in place" 'fl adopt "$T/elsewhere/ccc" solo'
 ok "adopt wrote golden" '[[ -f $(snap_path solo golden) ]]'
-ok "golden is compacted" 'zstd -dcq "$(snap_path solo golden)" | tar -xOf - ccc/.stub-ops | grep -q meld'
-ok "adopt wrote pre-adopt" '[[ -f $(snap_path solo pre-adopt) ]]'
-ok "pre-adopt predates compaction" 'ops=$(zstd -dcq "$(snap_path solo pre-adopt)" | tar -xOf - ccc/.stub-ops) && [[ $ops == *booted* && $ops != *roll* && $ops != *chop* && $ops != *meld* ]]'
+ok "adopt does not compact the golden" 'ops=$(zstd -dcq "$(snap_path solo golden)" | tar -xOf - ccc/.stub-ops) && [[ $ops == *booted* && $ops != *roll* && $ops != *chop* && $ops != *meld* ]]'
+ok "adopt leaves the pier untouched" 'ops=$(<"$T/elsewhere/ccc/.stub-ops") && [[ $ops != *roll* && $ops != *chop* && $ops != *meld* ]]'
+ok "adopt writes no pre-adopt" '[[ ! -e $(snap_path solo pre-adopt) ]]'
 fails "adopt twice without --force" 'fl adopt "$T/elsewhere/ccc" solo'
 ok "forced re-adopt" 'fl --force adopt "$T/elsewhere/ccc" solo'
-ok "re-adopt kept the uncompacted pre-adopt" 'ops=$(zstd -dcq "$(snap_path solo pre-adopt)" | tar -xOf - ccc/.stub-ops) && [[ $ops == *booted* && $ops != *roll* && $ops != *chop* && $ops != *meld* ]]'
 mkdir -p "$T/other/ccc"
 fails "adopt a pier the set does not point at" 'fl adopt "$T/other/ccc" solo'
 mkdir -p "$T/x/ricsul-bilwyt-dozzod-nisfeb"
