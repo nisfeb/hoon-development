@@ -9,6 +9,10 @@ hoon-test.sh on a fake ship.
 
 usage: offline-test.py tests/lib/foo.hoon [arm ...]
 
+HOON_TEST_CONF=<path> reads another conf in place of ./hoon-test.conf
+(a repo with two, like furum's hoon-test-nexus.conf); its paths are
+still taken from the current directory.
+
 Each /+ import NAME is found, in order, in:
   1. hoon-test.conf's FILES (an entry SRC=lib/NAME.hoon) and LIBS
      (an entry ending in NAME.hoon); for a /-, a FILES entry
@@ -23,13 +27,15 @@ Each /+ import NAME is found, in order, in:
 A /- import is found the same way under sur/. Imports inside the libs are
 followed too. With DIALECT=grubbery in hoon-test.conf, a lib's
 /<  face  /lib/x.hoon (absolute, or relative to the lib) is read under
-CODE, /&  face  /lib/dir/ binds the directory's files as the
+CODE (a file not ending .hoon, like a nexus's /<  icon  icon.svg, is
+bound as its mime), /&  face  /lib/dir/ binds the directory's files as the
 (axal (map @ta mime)) grubbery hands over, and each PRELUDE name (found
 like a /+) is a face in every lib's subject.
 A /+ never takes a FILES entry placed under sur/, app/, mar/, ted/ or
 gen/. Each file is read as ford reads it, a sequence of expressions
 composed with =~. A /=  face  /app/x builds that file the same way, from
-a FILES entry SRC=app/x.hoon, else ./app/x.hoon (an agent suite).
+a FILES entry SRC=app/x.hoon, else ./app/x.hoon (an agent suite), else
+the same under CODE (a grubbery nexus: /=  app  /nex/x/app).
 OFFLINE_LIB_NAME=path overrides one import, e.g. OFFLINE_LIB_unix=x.hoon.
 """
 import glob, os, re, shlex, subprocess, sys
@@ -40,10 +46,12 @@ VERE = os.environ.get('VERE') or sorted(
 
 
 def conf():
-    """hoon-test.conf's shell-style assignments, as a dict."""
+    """hoon-test.conf's shell-style assignments, as a dict
+    ($HOON_TEST_CONF names another, as for hoon-test.sh)."""
     out = {}
-    if os.path.exists('hoon-test.conf'):
-        for line in open('hoon-test.conf'):
+    path = os.environ.get('HOON_TEST_CONF') or 'hoon-test.conf'
+    if os.path.exists(path):
+        for line in open(path):
             m = re.match(r'\s*([A-Z_]+)=(.*)$', line)
             if m:
                 out[m.group(1)] = ' '.join(shlex.split(m.group(2), comments=True))
@@ -116,14 +124,15 @@ def find(name, c, sur=False):
 
 def find_file(path, c):
     """a /= path (/app/x) in the repo: a FILES entry placed at app/x.hoon,
-    else ./app/x.hoon"""
+    else ./app/x.hoon, else CODE/app/x.hoon (a nexus, /nex/x/app)"""
     rel = path.strip('/') + '.hoon'
     for entry in c.get('FILES', '').split():
         src, _, dest = entry.partition('=')
         if os.path.normpath(dest or src) == rel:
             return src
-    if os.path.exists(rel):
-        return rel
+    for p in [rel] + ([os.path.join(c['CODE'], rel)] if c.get('CODE') else []):
+        if os.path.exists(p):
+            return p
     sys.exit(f'offline-test: no source for /= {path}; add a FILES entry SRC={rel}')
 
 
@@ -202,6 +211,11 @@ class Build:
                 face, p = m.groups()
                 if not p.startswith('/'):
                     p = '/' + os.path.normpath(os.path.join(os.path.relpath(here, self.code), p))
+                if not p.endswith('.hoon'):
+                    # a non-hoon grub (an icon) arrives as its mime
+                    data = open(os.path.join(self.code, p.strip('/')), 'rb').read()
+                    binds.append(f'=/  {face}  ^-  mime\n[/text/plain {len(data)} {cord(data)}]')
+                    continue
                 f = self.lib(os.path.join(self.code, p.strip('/')))
                 binds.append(f'=+  {f}' if face == '*' else f'=/  {face}  {f}')
                 continue
