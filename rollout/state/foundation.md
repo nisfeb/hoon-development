@@ -12,7 +12,7 @@
 - armillary: done dev-platform (armillary worktree ~/software/personal/armillary-dev-platform, 1e11cbd on v28 bce9167; set armillary-dev, ~syx :8124 + ~dyr :8125, two ships via build.sh c4ab69a; 167 tests offline and on ship; api-matrix 194, ship-matrix 219 (two ships), page-smoke 15 ALL OK; unpushed)
 - register: done dev-platform (register worktree ~/software/personal/register-dev-platform, 6f7a4c3 on main 1233ca0 (version 16); set register, ~tev :8126; 95 Hoon tests offline and on ship; api-matrix 332, weekend-sim 43, page-smoke, 6 of 7 click-throughs ALL OK; admin-click 1 fail (page race, see report); unpushed)
 - mud: done dev-platform (mud worktree ~/software/personal/mud-dev-platform, a5063de on master 7f7846e; set mud, ~nux :8127; 343 Hoon tests offline and on ship; functional 121, playtest 31 + idle ALL OK; travel-e2e needs a 2nd ship and names ~zod/~sev; kit fix 78a6d35; unpushed)
-- ecash: pending
+- ecash: done dev-platform (ecash worktree ~/software/personal/ecash-dev-platform, 4cbccfb on origin/master 08c2bd1; set ecash, ~lut :8128 + ~sep :8129 + ~byn :8130; 120 Hoon tests offline and on ship; run-tests 18 suites 302 checks, tessera-ships 34 (three ships) ALL OK; LND/real LNbits not tested (needs a real node); unpushed)
 - reins: pending
 - furum: pending
 - grubbery: pending
