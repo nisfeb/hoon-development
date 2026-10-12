@@ -31,4 +31,6 @@ fleet snap myapp compiled            # keep the compiled state
 fleet reset myapp compiled           # every later test starts here, in seconds
 ```
 
+For throwaway test points, `fleet --fast snap myapp before-test` skips chop and meld and compresses with zstd level 1: on ~pex it took 7 s and came out about 10% bigger than a compacted snapshot. Keep goldens compacted.
+
 Name the snapshot after what it holds (`compiled`, `seeded`, `pre-migration`) and refresh it whenever the desk changes enough that a test should not start from the old build. `fleet ls` shows each set; the snapshots are in `~/fleet/snaps/<set>/`.

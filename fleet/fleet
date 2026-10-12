@@ -12,6 +12,7 @@ READY_WAIT=${FLEET_READY_WAIT:-600}
 MIN_FREE_GB=${FLEET_MIN_FREE_GB:-10}
 WHO=${FLEET_WHO:-}
 FORCE=0
+FAST=0
 
 die() { echo "fleet: $*" >&2; exit 1; }
 say() { echo "fleet: $*" >&2; }
@@ -212,7 +213,8 @@ write_snap() { # set name; the set must be stopped
   out=$(snap_path "$1" "$2"); tmp=$out.part
   mkdir -p "$(dirname "$out")"
   for s in $(set_ships "$1"); do p=$(ship_pier "$1" "$s"); args+=(-C "$(dirname "$p")" "$s"); done
-  tar --exclude='*.sock' --exclude='.vere.lock' -cf - "${args[@]}" | zstd -q -T0 -f -o "$tmp" ||
+  # --fast: zstd level 1 (bigger file, much quicker) for throwaway test points
+  tar --exclude='*.sock' --exclude='.vere.lock' -cf - "${args[@]}" | zstd -q -T0 "-$(( FAST ? 1 : 3 ))" -f -o "$tmp" ||
     { rm -f "$tmp"; die "snapshot of set $1 failed"; }
   zstd -qt "$tmp" || { rm -f "$tmp"; die "snapshot of set $1 failed its check"; }
   mv "$tmp" "$out"
@@ -248,7 +250,9 @@ cmd_snap() { # set [name]
   local name=${2:-$(date +%Y%m%d-%H%M%S)} was=0
   need_set "$1"; take_lock "$1"; check_claim "$1"; check_disk
   set_running "$1" && was=1
-  down_set "$1"; compact_set "$1" chop meld; write_snap "$1" "$name"
+  down_set "$1"
+  (( FAST )) || compact_set "$1" chop meld   # --fast skips compaction
+  write_snap "$1" "$name"
   (( was )) && up_set "$1"
   return 0
 }
@@ -398,11 +402,11 @@ cmd_ls() {
 # --- main ---
 usage() {
   cat >&2 <<'USAGE'
-usage: fleet [--as WHO] [--force] COMMAND
+usage: fleet [--as WHO] [--force] [--fast] COMMAND
   ls                      sets, state, ports, disk, claims
   up SET | down SET       start or stop every ship in a set
   golden SET              boot from the kernel's pill, link, snapshot as golden
-  snap SET [NAME]         snapshot the whole set
+  snap SET [NAME]         snapshot the whole set (--fast: no chop or meld, zstd -1)
   reset SET [NAME]        restore a snapshot (default golden) and start
   chop SET|all            compact event logs and snapshots
   claim SET WHO | release SET
@@ -417,6 +421,7 @@ main() {
     case $1 in
       --as) WHO=${2:?--as needs a name}; shift 2 ;;
       --force) FORCE=1; shift ;;
+      --fast) FAST=1; shift ;;
       *) args+=("$1"); shift ;;
     esac
   done
