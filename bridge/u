@@ -98,9 +98,7 @@ u_grub_path() { # peek-kind [path] -> grubbery peek path ending in the json mark
 }
 
 u_check_path() { # path -> die unless a plain grubbery path (no Hoon can get in)
-  local q=${1#/}
-  q=${q%/}
-  [[ $1 =~ ^[a-z0-9.~_/-]*$ && $1 != // && $q != /* && $q != *//* ]] || die "bad path: $1 (use lowercase letters, digits and . ~ _ - between single slashes)"
+  [[ $1 =~ ^[a-z0-9.~_/-]*$ && $1 != *//* ]] || die "bad path: $1 (use lowercase letters, digits and . ~ _ - between single slashes)"
 }
 u_check_agent() { # name -> die unless a Gall agent name
   [[ $1 =~ ^[a-z][a-z0-9-]*$ ]] || die "bad agent name: $1 (lowercase letters, digits and - only)"

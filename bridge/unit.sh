@@ -77,6 +77,8 @@ ok "path with ) refused" 'o=$(main pair kids "/a)" 2>&1); [[ $o == *"bad path: /
 ok "agent with / refused" 'o=$(main pair state a/b 2>&1); [[ $o == *"bad agent name: a/b"* ]]'
 ok "agent with ) refused" 'o=$(main pair state "a)" 2>&1); [[ $o == *"bad agent name: a)"* ]]'
 ok "agent leading digit refused" 'o=$(main pair state 1a 2>&1); [[ $o == *"bad agent name"* ]]'
+ok "trailing // refused" 'o=$(main pair tree a// 2>&1); [[ $o == *"bad path: a//"* ]]'
+ok "leading and trailing // refused" 'o=$(main pair file /a// 2>&1); [[ $o == *"bad path: /a//"* ]]'
 ok "good paths accepted" 'for p in /apps/foo.json apps apps/ /; do u_check_path "$p" || exit 1; done'
 ok "good agent accepted" 'u_check_agent dbug-x1'
 
