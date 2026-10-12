@@ -116,7 +116,7 @@ ok "file empty refused" 'o=$(main pair file "" 2>&1) && exit 1; [[ $o == *"names
 ok "file trailing slash refused" 'o=$(main pair file /a/ 2>&1) && exit 1; [[ $o == *"names a file"* ]]'
 
 # build.sh wait_for/dojo, extracted and run with stubs (no ship, no tmux)
-bf=$(sed -n '/^alive()/,/^has_desk()/p' "$here/../platform/build.sh" | sed '$d')
+bf=$(sed -n '/^fl()/,/^has_desk()/p' "$here/../platform/build.sh" | sed '$d')
 bt() { # body: run wait_for/dojo with every ship call stubbed
   ( die() { echo "die: $*" >&2; exit 1; }; say() { :; }; sleep() { :; }
     FLEET_SESSION=x ship=pex SET=dev; F=: ; U=:

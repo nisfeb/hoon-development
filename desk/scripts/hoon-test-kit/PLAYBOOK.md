@@ -177,6 +177,19 @@ after the change.
 - **`zing` over nested `turn`s fuse-loops**: cast each layer
   (`^-  (list (list @ud))` on the inner `turn`, `` `(list @ud)` `` on the
   result) before the `zing`.
+- **`(gulf 1 0)` crashes**, so a property that numbers its input with
+  `(gulf 1 (lent w))` refutes itself on the empty list. Guard `?~  w`.
+  (dojo-unix, 2026-10-11.)
+- **A pure lib needs no ship for its inner loop.** `vere eval` has hoon
+  and zuse: splice each `/+` import in by hand (`=+` for `*lib`, `=/
+  face` otherwise) and `mule` each test arm. dojo-unix's
+  `scripts/offline-test.py` runs a 16-property suite in 5 s, and the same
+  harness runs mutants with no commits. `%quiz`'s `~&` counterexample does
+  not print there: swap `chk` for `check-verbose` and `~|` the
+  `q.u.defy` into the crash to see it. The ship's run stays the verdict.
+- **A sample typed `rule` refuses real parsers.** `rule` is the type of
+  one particular gate, so `(jest 'x')` fails to nest. Type a parser
+  sample `$-(nail edge)`. (dojo-unix, 2026-10-11.)
 - **A red "known bug" test blocks every mutation run** ("the suites fail on
   the clean libs"). Keep the test but rename its arm off `test-` until the
   bug is fixed, then restore it; the mutants it covers are provable only
@@ -339,6 +352,10 @@ app is a couple of hundred commits.
   runs one `hoon-mutate.py` pass after another should check the first's
   output for "stopped answering" before starting the next.
 
+- **A ship booted with `-t` ignores a tmux dojo.** Lines typed into its
+  pane echo and never run, so `|new-desk` waits forever. Boot a test
+  ship without `-t` if you will drive its dojo by `send-keys` (or by
+  `DOJO_PANE`, which can't ^C a spin there either). (~fen, 2026-10-11.)
 - **Never type into a dojo someone may be using.** `|new-desk` and `|mount`
   are the owner's to run: if the pane shows input you did not send (a
   `|pack`, a half-typed line), stop and ask.

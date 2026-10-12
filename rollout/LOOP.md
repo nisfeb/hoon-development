@@ -27,12 +27,12 @@ Roll out the hoon-development dev and test system to this machine's Urbit projec
 ## Per project
 
 1. `memory_recall` the project; read its status entry and standing rules, and obey them over these steps.
-2. Clone it if the path is missing. Check out a new branch `dev-platform`. Set the repo-local identity to nisfeb <business@nisfeb.com> if it is not already, and check `git remote -v` uses an identity that is not Sneagan.
+2. Clone it if the path is missing. Never switch branches in the project's own checkout: other sessions may be working in it. Make a worktree instead: `git -C <path> worktree add <path>-dev-platform -b dev-platform`, and do all of this project's work there. Set the repo-local identity to nisfeb <business@nisfeb.com> if it is not already, and check `git remote -v` uses an identity that is not Sneagan.
 3. Give it its own fleet set: add a line to `fleet/sets.conf` with ship names never used before on this machine and free ports, build it from the platform (`PLATFORM_SET=<set> platform/build.sh`), install the project's desk, and save `fleet snap <set> compiled`.
 4. Vendor the kit from `hoon-development/kit` into the project (`scripts/hoon-test-kit`), point `hoon-test.conf` at the new set, and get the project's existing Hoon suites running on it. Add offline suites for its pure libs.
 5. Write `TESTING.md` in the project: how to reset its set, run offline tests, run ship tests, and inspect it with `u <set>`.
 6. Run everything. Commit in small commits that pass the Doom commit lint, with no AI trailers. Do not push or open PRs; record the branch in the state file for me.
-7. Mark it `done` or `blocked`, and save one lattice entry describing the project's new test setup.
+7. Stop its set (`fleet down <set>`) so finished projects do not keep ships running; `fleet reset <set> compiled` brings it back in seconds. Mark it `done` or `blocked`, and save one lattice entry describing the project's new test setup.
 
 ## Rules
 

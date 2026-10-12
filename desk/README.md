@@ -85,7 +85,7 @@ On the [hoon-test-kit](scripts/hoon-test-kit/README.md) layout: test desk
 
 ```sh
 scripts/hoon-test-kit/hoon-test.sh <pier>          # 67 tests, about 8 s
-scripts/offline-test.py tests/lib/unix-prop.hoon   # no ship, via vere eval
+scripts/hoon-test-kit/offline-test.py tests/lib/unix-prop.hoon   # no ship, via vere eval
 ```
 
 `offline-test.py` is the fast inner loop; the kit's run on a ship is the
