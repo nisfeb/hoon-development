@@ -1,7 +1,7 @@
 # Rollout state on foundation
 
 - tooling 1 quick mode: done (branch rollout-tooling; full 423 s, quick 215 s)
-- tooling 2 snapshots after setup: pending
+- tooling 2 snapshots after setup: done (docs; fleet snap/reset already take names)
 - tooling 3 fast snapshots: pending
 - tooling 4 kit merge and offline runner: pending
 - tooling 5 dev platform golden: done (built 2026-10-12, branch dev-desk-u)
