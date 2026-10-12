@@ -61,6 +61,14 @@ ok "empty ok result" '[[ $(u_print "[0 %avow 0 %noun [%ok 0]]" | wc -l) -eq 1 ]]
 ok "garbled ok fails cleanly" 'o=$(u_print "[0 %avow 0 %noun [%ok 0xzz]]" 2>&1) && exit 1; [[ $o == u:* && $o != *Traceback* ]]'
 ok "truncated line fails cleanly" 'o=$(u_print "[0 %avow 0 %noun [%ok" 2>&1) && exit 1; [[ $o == u:* && $o != *Traceback* ]]'
 
+# --- inspector ---
+ok "scry path root" '[[ $(u_scry_path grubbery peek/tree/json) == "/(scot %p our)/grubbery/(scot %da now)/peek/tree/json" ]]'
+ok "grub path joins" '[[ $(u_grub_path tree /apps/foo) == "peek/tree/apps/foo/json" ]]'
+ok "grub path root" '[[ $(u_grub_path tree /) == "peek/tree/json" ]]'
+ok "grub path no slash" '[[ $(u_grub_path kids apps) == "peek/kids/apps/json" ]]'
+fails "file needs a path" 'main pair file'
+fails "state needs an agent" 'main pair state'
+
 # --- summary ---
 echo "unit: $pass passed, $fail failed"
 (( fail == 0 ))

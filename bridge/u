@@ -88,6 +88,15 @@ u_eval() { # set ship mode hoon
   u_print "$out"
 }
 
+u_scry_path() { # app rest -> Hoon path to a Gall %x scry of app
+  echo "/(scot %p our)/$1/(scot %da now)/$2"
+}
+u_grub_path() { # peek-kind [path] -> grubbery peek path ending in the json mark
+  local p=${2:-/}
+  p=${p#/}; p=${p%/}
+  echo "peek/$1${p:+/$p}/json"
+}
+
 u_usage() {
   cat >&2 <<'USAGE'
 usage: u SET[:SHIP] '<hoon>'        evaluate Hoon (our, now, bowl are bound)
@@ -106,7 +115,18 @@ main() {
   set=${t% *}; ship=${t#* }
   shift
   case $1 in
-    *) (( $# == 1 )) || u_usage; u_eval "$set" "$ship" sell "$1" ;;
+    tree|kids)
+      (( $# <= 2 )) || u_usage
+      u_eval "$set" "$ship" text "(en:json:html .^(json %gx $(u_scry_path grubbery "$(u_grub_path "$1" "${2:-/}")")))" ;;
+    file)
+      (( $# == 2 )) || u_usage
+      u_eval "$set" "$ship" text "(en:json:html .^(json %gx $(u_scry_path grubbery "$(u_grub_path file "$2")")))" ;;
+    state)
+      (( $# == 2 )) || u_usage
+      u_eval "$set" "$ship" sell ".^(* %gx $(u_scry_path "$2" dbug/state/noun))" ;;
+    *)
+      (( $# == 1 )) || u_usage
+      u_eval "$set" "$ship" sell "$1" ;;
   esac
 }
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi
