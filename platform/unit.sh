@@ -25,7 +25,7 @@ alive() { true; }
 watch_ship() { rec "watch $ship $log"; }
 dojo() { rec "dojo $ship $1"; [[ $1 != '|mount %base' ]] || { mkdir -p "$pier/base"; : > "$pier/base/sys.kelvin"; }; }
 new_desk() { rec "new-desk $ship $1"; mkdir -p "$pier/$1"; }
-fetch_grubbery() { src=$T/src; mkdir -p "$src/g/desk"; echo x > "$src/g/desk/sys.kelvin"; rec fetch; }
+fetch_grubbery() { src=$T/src; mkdir -p "$src/g/desk"; echo x > "$src/g/desk/sys.kelvin"; gdesk=$src/g/desk; rec fetch; }
 make_unix() { rec "make-unix $pier"; }
 run_build() { # set -> 0 or 1; trace in $TR, messages in $T/err
   rm -rf "$FLEET_HOME/snaps" "$FLEET_HOME/piers"; : > "$TR"
@@ -71,6 +71,19 @@ fails "a bad compile report on the second ship stops the save" '
   watch_ship() { rec "watch $ship"; [[ $ship != bbb ]] || echo "grubbery: 9 files under /code did not compile" > "$log"; }
   run_build two'
 ok "and names that ship" 'watch_ship() { [[ $ship != bbb ]] || echo "grubbery: 9 files under /code did not compile" > "$log"; }; run_build two; grep -q "~bbb: grubbery reports 9" "$T/err" && ! grep -q "^fleet snap" "$TR"'
+
+# --- GRUBBERY_SRC: a local checkout's desk instead of the pin ---
+L=$T/local; mkdir -p "$L/desk"; echo local > "$L/desk/sys.kelvin"; echo y > "$L/desk/only-local.hoon"
+( export GRUBBERY_SRC=$L; run_build one ) || true; cp "$TR" "$T/local.trace"
+ok "local: builds" '[[ -f $(snap_path one bare) ]]'
+ok "local: no download" '[[ $(grep -c "^fetch$" "$T/local.trace") == 0 ]]'
+ok "local: the checkout's desk is in the pier" '[[ $(cat "$FLEET_HOME/piers/aaa/grubbery/sys.kelvin") == local && -f $FLEET_HOME/piers/aaa/grubbery/only-local.hoon ]]'
+ok "local: the same steps as the pin" 'diff <(sed "s/ .*//" "$T/local.trace" | uniq) <(printf "%s\n" fleet watch new-desk dojo u new-desk dojo make-unix dojo u fleet)'
+ok "local: the closing line names the checkout" 'grep -q "grubbery $L (not git) and" "$T/err"'
+fails "local: a checkout without desk/ stops the build" 'GRUBBERY_SRC=$T/nowhere run_build one'
+ok "and boots nothing" 'GRUBBERY_SRC=$T/nowhere run_build one; ! grep -q "^fleet golden" "$TR" && grep -q "has no desk/sys.kelvin" "$T/err"'
+ok "GRUBBERY_BAD overrides the expected count" '( GRUBBERY_BAD=7; source "$here/build.sh"; [[ $bad == 7 ]] )'
+ok "without it, the count is the pin's" '( unset GRUBBERY_BAD; source "$here/build.sh"; [[ $bad == $(head -1 "$here/grubbery.ref" | cut -d" " -f3) ]] )'
 
 echo "platform unit: $pass passed, $fail failed"
 ((fail == 0))
