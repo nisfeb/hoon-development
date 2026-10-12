@@ -69,6 +69,17 @@ ok "grub path no slash" '[[ $(u_grub_path kids apps) == "peek/kids/apps/json" ]]
 fails "file needs a path" 'main pair file'
 fails "state needs an agent" 'main pair state'
 
+ok "path with space refused" 'o=$(main pair file "/a b" 2>&1); [[ $o == *"bad path: /a b"* ]]'
+ok "path with uppercase refused" 'o=$(main pair file /Apps 2>&1); [[ $o == *"bad path: /Apps"* ]]'
+ok "path with // refused" 'o=$(main pair tree /a//b 2>&1); [[ $o == *"bad path: /a//b"* ]]'
+ok "lone // refused" 'o=$(main pair tree // 2>&1); [[ $o == *"bad path: //"* ]]'
+ok "path with ) refused" 'o=$(main pair kids "/a)" 2>&1); [[ $o == *"bad path: /a)"* ]]'
+ok "agent with / refused" 'o=$(main pair state a/b 2>&1); [[ $o == *"bad agent name: a/b"* ]]'
+ok "agent with ) refused" 'o=$(main pair state "a)" 2>&1); [[ $o == *"bad agent name: a)"* ]]'
+ok "agent leading digit refused" 'o=$(main pair state 1a 2>&1); [[ $o == *"bad agent name"* ]]'
+ok "good paths accepted" 'for p in /apps/foo.json apps apps/ /; do u_check_path "$p" || exit 1; done'
+ok "good agent accepted" 'u_check_agent dbug-x1'
+
 # --- summary ---
 echo "unit: $pass passed, $fail failed"
 (( fail == 0 ))
