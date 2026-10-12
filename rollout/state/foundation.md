@@ -11,7 +11,7 @@
 - auspex: done dev-platform (auspex worktree ~/software/personal/auspex-dev-platform, 94ae1e8 on 19 c8e6b9f; set auspex, ~nep :8123; ship 202, offline web 52 (other 3 suites need kelvin 408 zuse); api-matrix OK; xship needs a 2nd ship; unpushed)
 - armillary: done dev-platform (armillary worktree ~/software/personal/armillary-dev-platform, 1e11cbd on v28 bce9167; set armillary-dev, ~syx :8124 + ~dyr :8125, two ships via build.sh c4ab69a; 167 tests offline and on ship; api-matrix 194, ship-matrix 219 (two ships), page-smoke 15 ALL OK; unpushed)
 - register: done dev-platform (register worktree ~/software/personal/register-dev-platform, 6f7a4c3 on main 1233ca0 (version 16); set register, ~tev :8126; 95 Hoon tests offline and on ship; api-matrix 332, weekend-sim 43, page-smoke, 6 of 7 click-throughs ALL OK; admin-click 1 fail (page race, see report); unpushed)
-- mud: pending
+- mud: done dev-platform (mud worktree ~/software/personal/mud-dev-platform, a5063de on master 7f7846e; set mud, ~nux :8127; 343 Hoon tests offline and on ship; functional 121, playtest 31 + idle ALL OK; travel-e2e needs a 2nd ship and names ~zod/~sev; kit fix 78a6d35; unpushed)
 - ecash: pending
 - reins: pending
 - furum: pending
