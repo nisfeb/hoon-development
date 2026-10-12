@@ -28,6 +28,13 @@ reads() { # value: poll until the file holds it
 step() { echo "== $*"; }
 
 step "golden (boots ${ships[*]} and links them)"; "$F" golden e2e
+U=$here/../bridge/u
+step "u evaluates"; [[ $("$U" e2e 'our') == "~$a" ]]
+step "u adds"; [[ $("$U" e2e '(add 2 2)') == "4" ]]
+step "u passes quotes and backslashes"; [[ $("$U" e2e '(lent "a'"'"'b\\c")') == "5" ]]
+step "u returns a quote"; [[ $("$U" e2e '(crip "a'"'"'b")') == "'a\\'b'" ]]
+step "u reports a syntax error"; ! out=$("$U" e2e '(add 2' 2>&1) && [[ $out == *"syntax error"* ]]
+step "u refuses a big result"; ! out=$(U_MAX_BYTES=10 "$U" e2e '(gulf 1 100)' 2>&1) && [[ $out == *"over the 10-byte cap"* ]]
 # every command must also work on a stopped set
 step "down"; "$F" down e2e
 step "reset a stopped set to golden"; "$F" reset e2e

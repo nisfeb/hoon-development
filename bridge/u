@@ -40,7 +40,7 @@ import re, sys
 try:
     s = sys.argv[1]
     if s.startswith("\x27"):
-        out = re.sub(r"\\(.)", r"\1", s[1:-1])
+        out = s[1:-1]  # vere prints the cord raw between quotes, no escaping
     elif s.startswith("%"):
         out = s[1:]
     else:
