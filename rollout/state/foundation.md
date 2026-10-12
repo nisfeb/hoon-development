@@ -14,6 +14,6 @@
 - mud: done dev-platform (mud worktree ~/software/personal/mud-dev-platform, a5063de on master 7f7846e; set mud, ~nux :8127; 343 Hoon tests offline and on ship; functional 121, playtest 31 + idle ALL OK; travel-e2e needs a 2nd ship and names ~zod/~sev; kit fix 78a6d35; unpushed)
 - ecash: done dev-platform (ecash worktree ~/software/personal/ecash-dev-platform, 4cbccfb on origin/master 08c2bd1; set ecash, ~lut :8128 + ~sep :8129 + ~byn :8130; 120 Hoon tests offline and on ship; run-tests 18 suites 302 checks, tessera-ships 34 (three ships) ALL OK; LND/real LNbits not tested (needs a real node); unpushed)
 - reins: done dev-platform (reins worktree ~/software/personal/reins-dev-platform, 43928c8 on master f886fbc (2 ahead of origin); set reins, ~fus :8131 + ~dux :8132; 35 Hoon tests offline and on ship, all lib mutants killed; harness 29, client 98, LiveE2eTest fullStack + taskLoop on fleet ships PASS; kit change eacf199; sys.kelvin 409 vs kernel 408 and a fresh-ship task-host race left for you; unpushed)
-- furum: pending
+- furum: done dev-platform (furum worktree ~/software/groundwire/furum-dev-platform, 4790108 on origin/master 94cfa61; set furum, ~rup :8133 + ~hus :8134; ship 30 Gall + 112 nexus, offline 93 (fiber suite ship-only); api-matrix 112, xship 60, access 30, quiet gate, pay 25 (local FakeWallet mint) ALL OK; kit 3780153; access.py redirect fix 56df998; unpushed)
 - grubbery: pending
 - trunk: pending
