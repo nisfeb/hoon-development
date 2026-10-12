@@ -83,6 +83,7 @@ ok "good paths accepted" 'for p in /apps/foo.json apps apps/ /; do u_check_path 
 ok "good agent accepted" 'u_check_agent dbug-x1'
 
 ok "real vere ok form" '[[ $(u_print "[0 %avow 0 %noun 27503 '"'"'%.y'"'"']") == "%.y" ]]'
+ok "real vere big form in hex" '(u_print "[0 %avow 0 %noun %big 0xf2aa0e]" 2>&1 || true) | grep -q "15903246 bytes"'
 ok "real vere big form" '(u_print "[0 %avow 0 %noun %big 184]" 2>&1 || true) | grep -q "184 bytes"'
 
 # --- summary ---
