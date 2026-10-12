@@ -1,0 +1,9 @@
+# Ship names (no ~) used on this machine before fleet, or retired, that
+# new-project must never pick again: a rebuilt fake ship with an old name
+# loses pokes to peers that remember the old one. From lattice notes
+# (never-reuse-fake-ship-names and the 2026-10 pier cleanups). Add a name
+# here whenever a ship is deleted for good.
+bud lur mep sev bus wes dem fyl hec lyt mev nym ryc ten tyr wyc zod
+nec feb pyl pyx tuc fen lat-pyl
+# new-project smoke runs (2026-10-12), piers deleted
+per sut
