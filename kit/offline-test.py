@@ -26,6 +26,10 @@ followed too. With DIALECT=grubbery in hoon-test.conf, a lib's
 CODE, /&  face  /lib/dir/ binds the directory's files as the
 (axal (map @ta mime)) grubbery hands over, and each PRELUDE name (found
 like a /+) is a face in every lib's subject.
+A /+ never takes a FILES entry placed under sur/, app/, mar/, ted/ or
+gen/. Each file is read as ford reads it, a sequence of expressions
+composed with =~. A /=  face  /app/x builds that file the same way, from
+a FILES entry SRC=app/x.hoon, else ./app/x.hoon (an agent suite).
 OFFLINE_LIB_NAME=path overrides one import, e.g. OFFLINE_LIB_unix=x.hoon.
 """
 import glob, os, re, shlex, subprocess, sys
@@ -64,6 +68,9 @@ def desks(desk):
     return sorted(found, key=lambda p: '/pex/' not in p)
 
 
+NOT_LIB = ('sur', 'app', 'mar', 'ted', 'gen')
+
+
 def find(name, c, sur=False):
     env = os.environ.get('OFFLINE_LIB_' + name.replace('-', '_'))
     if env and not sur:
@@ -74,8 +81,11 @@ def find(name, c, sur=False):
         d = dest or src
         if os.path.basename(d) != name + '.hoon':
             continue
-        # a /- takes only a FILES entry placed under sur/
-        if not sur or os.path.basename(os.path.dirname(d)) == 'sur':
+        # a /- takes only a FILES entry placed under sur/, and a /+ none
+        # placed under sur/, app/ or another non-lib arm (reins has
+        # sur/reins.hoon, app/reins.hoon and lib/reins.hoon)
+        top_dir = os.path.basename(os.path.dirname(d))
+        if (top_dir == 'sur') if sur else (top_dir not in NOT_LIB):
             return src
     if not sur:
         for src in c.get('LIBS', '').split():
@@ -104,6 +114,20 @@ def find(name, c, sur=False):
     sys.exit(f'offline-test: no source for {rune} {name}; set OFFLINE_LIB_{name.replace("-", "_")}=path')
 
 
+def find_file(path, c):
+    """a /= path (/app/x) in the repo: a FILES entry placed at app/x.hoon,
+    else ./app/x.hoon"""
+    rel = path.strip('/') + '.hoon'
+    for entry in c.get('FILES', '').split():
+        src, _, dest = entry.partition('=')
+        if os.path.normpath(dest or src) == rel:
+            return src
+    if os.path.exists(rel):
+        return rel
+    sys.exit(f'offline-test: no source for /= {path}; add a FILES entry SRC={rel}')
+
+
+FILE = re.compile(r'^/=\s+([a-z][a-z0-9-]*)\s+(/[a-z0-9/-]+)\s*$')
 GRUB = re.compile(r'^/<\s+(\*|[a-z][a-z0-9-]*)\s+(\S+)\s*$')
 GMIME = re.compile(r'^/&\s+([a-z][a-z0-9-]*)\s+(\S+)\s*$')
 
@@ -186,9 +210,20 @@ class Build:
                 binds.append(f'=/  {m.group(1)}\n' + self.mime_dir(
                     os.path.join(self.code, m.group(2).strip('/'))))
                 continue
+            m = FILE.match(s)
+            if m:
+                # /=  face  /app/x: the file built as a lib, as ford does
+                binds.append(f'=/  {m.group(1)}  {self.lib(find_file(m.group(2), self.c))}')
+                continue
             if s.startswith('/') and len(s) > 1 and s[1] in '$%*=~&<':
                 sys.exit(f'offline-test: {s.split()[0]} is not supported offline')
             break
+        if lib:
+            # a file is a sequence of expressions, as ford's pile reads it
+            # (|% types -- then an agent's door): =~ composes them, and
+            # the closing . (the product itself) makes it two or more, as
+            # =~ needs
+            return '\n'.join(binds + ['=~'] + lines[n:] + ['.', '=='])
         return '\n'.join(binds + lines[n:])
 
 

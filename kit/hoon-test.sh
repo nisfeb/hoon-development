@@ -67,8 +67,15 @@ sync() {
     fi
   done
   # --delete: a test file removed from the repo leaves the desk too, or
-  # the suite it held would keep running there
-  rsync -rci --delete --include='*.hoon' --exclude='*' "$root/$TESTS"/ "$d/tests/lib/"
+  # the suite it held would keep running there. A FILES entry placed in
+  # tests/lib/ (a suite kept outside TESTS, as reins's tests/app) is
+  # spared, or every run would delete and re-add it
+  local keep=()
+  for f in $FILES; do
+    dst=${f#*=}
+    [[ "$dst" == tests/lib/* ]] && keep+=(--exclude="/${dst#tests/lib/}")
+  done
+  rsync -rci --delete "${keep[@]}" --include='*.hoon' --exclude='*' "$root/$TESTS"/ "$d/tests/lib/"
   for f in $FILES; do
     src=${f%%=*}; dst=${f#*=}
     mkdir -p "$d/$(dirname "$dst")"
@@ -245,7 +252,9 @@ if [[ "$passed" -eq 0 ]]; then echo "no tests ran: $report"; exit 2; fi
 # whole suites missing (seen: "passed: 229" with three suites absent).
 if [[ $# -eq 0 ]]; then
   missing=""
-  for f in "$root/$TESTS"/*.hoon; do
+  for f in "$root/$TESTS"/*.hoon $FILES; do
+    f=${f#*=}
+    [[ "$f" == "$root/$TESTS"/* || "$f" == tests/lib/*.hoon ]] || continue
     s=$(basename "$f" .hoon)
     grep -q "/tests/lib/$s/" <<<"$report" || missing+=" $s"
   done
