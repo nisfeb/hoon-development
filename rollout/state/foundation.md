@@ -7,7 +7,7 @@
 - tooling 5 dev platform golden: done (built 2026-10-12, branch dev-desk-u)
 - lattice: done dev-platform (lattice worktree ~/software/personal/lattice-dev-platform, 096ccc7; set lattice-dev, ~mec :8120; unpushed)
 - calendar: done dev-platform (calendar worktree ~/software/personal/calendar-dev-platform, 6124feb on v31 9ebff35; set calendar, ~rux :8121; 76 tests offline and on ship; unpushed)
-- orrery: pending
+- orrery: done dev-platform (orrery worktree ~/software/personal/orrery-dev-platform, 7a7053f on v103 3f54c93; set orrery, ~wyl :8122; 249 tests offline and on ship; key/mcp/page gates ALL OK; unpushed)
 - auspex: pending
 - armillary: pending
 - register: pending
