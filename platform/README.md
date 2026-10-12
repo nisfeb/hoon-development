@@ -1,0 +1,32 @@
+# platform
+
+`build.sh` builds the `dev` fleet set (~pex, port 8100, kernel `stock`): a fresh fake ship with grubbery, pinned in `grubbery.ref`, and the `%unix` desk, saved as the set's `golden` snapshot. `fleet reset dev` returns to it; `../bridge/u dev ...` looks inside.
+
+## Snapshots
+
+`fleet golden` boots the bare ship first and snapshots it; build.sh renames that snapshot to `bare.tar.zst` straight away, so `golden.tar.zst` exists only after a complete build. If a build fails, `fleet reset dev` refuses (there is no golden) instead of returning to a ship without grubbery. To rebuild, archive the pier (`fleet archive ~/fleet/piers/pex`) and delete `~/fleet/snaps/dev`; build.sh refuses while either is there.
+
+## Files under /code that do not compile
+
+At the pinned commit grubbery reports `grubbery: 4 files under /code did not compile` when it installs. They are:
+
+| file | why |
+| --- | --- |
+| `/code/mar/calendar.hoon` | imports `/lib/calendar.hoon`, which the release does not ship |
+| `/code/mar/calendar-cache.hoon` | the same missing `/lib/calendar.hoon` |
+| `/code/lib/unv.hoon` | `-find.^fief`: uses the `fief` type, which this kernel's zuse does not have |
+| `/code/mar/urb-wallet.hoon` | depends on `/lib/unv.hoon` |
+
+They do not matter for the platform: no file in the namespace has a `calendar`, `calendar-cache` or `urb-wallet` mark, and nothing else imports `unv`. They only matter to someone who adds a calendar or an urb wallet. A file with one of those marks would be a boom (unreadable), and reading it with `u file` would crash spider like any missed scry.
+
+build.sh copies the ship's terminal into `~/fleet/run/pex.build.log` and fails if the last compile report there has any other count than the third field of `grubbery.ref` (no report counts as 0). When a new pin changes the count, check the files in the explorer (`/grubbery/ball/code/<dir>?list=1` lists each `.hoon` file's build status; `?info=1` on the file gives the trace) and update `grubbery.ref` and this table.
+
+## Known risk: vere 4.6 segfaults
+
+On the build of 2026-10-11, vere v4.6 crashed with SIGSEGV (`SEGV_MAPERR`) right after grubbery's first compile of /code, and again at other points while building and stopping ~pex: `coredumpctl list` shows five vere crashes between 21:01 and 22:10 that evening, all `vere-v4.6-linux-x86_64`, at least one of them (22:10:46) the non-booting `vere pex --http-port 8100 --loom 32`. No core was kept ("Resource limits disable core dumping": the tmux server that runs the ships has a core size limit of 0), so there is no backtrace. To catch one, start the fleet tmux server from a shell with `ulimit -c unlimited` and read it with `coredumpctl info <pid>` / `coredumpctl debug <pid>`.
+
+The event log survives the crash. build.sh restarts a crashed ship and keeps waiting, at most three times per wait, and checks grubbery is running before it saves the golden.
+
+On 2026-10-11, after that build, `fleet reset dev` restored the golden in 6 s and the ship came back with no crash: `u dev 'our'` printed `~pex`, grubbery was running and `%unix` had `lib/unix.hoon`.
+
+The crash is in vere, not in grubbery or the platform scripts; a vere newer than 4.6 may not have it. Until then, treat a ~pex that disappears from `fleet ls` as this crash: `fleet up dev` brings it back from its event log, and `fleet reset dev` returns to the golden.

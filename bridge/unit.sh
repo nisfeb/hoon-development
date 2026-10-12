@@ -125,11 +125,25 @@ bt() { # body: run wait_for/dojo with every ship call stubbed
 ok "wait_for gives up after 3 crashes" 'o=$(bt '"'"'alive() { return 1; }; F() { :; }; wait_for h 1500'"'"' 2>&1) && exit 1; [[ $o == *"crashed 3 times"* ]]'
 ok "wait_for survives one crash" 'bt '"'"'n=0; alive() { n=$((n+1)); [[ $n -gt 1 ]]; }; F() { :; }; ustub() { echo %.y; }; U=ustub; wait_for h 60'"'"''
 ok "wait_for deadline is wall time" 'o=$(bt '"'"'alive() { return 0; }; U() { echo %.n; }; SECONDS=0; sleep() { SECONDS=$((SECONDS+100)); }; wait_for h 150'"'"' 2>&1) && exit 1; [[ $o == *"timed out after 150"* ]]'
+esc=$'\e'
+ok "compile report read through colour codes" 'bt "log=$T/l; printf %s\\\\n \"${esc}[33m>>  grubbery: 4 files under /code did not compile; the explorer\" > \$log; [[ \$(not_compiled) == 4 ]]"'
+ok "compile report split by a wrap" 'bt "log=$T/l; printf %s\\\\r\\\\n \"grubbery: 12 files under /co\" \"de did not compile\" > \$log; [[ \$(not_compiled) == 12 ]]"'
+ok "last compile report wins" 'bt "log=$T/l; printf %s\\\\n \"grubbery: 9 files under /code did not compile\" \"grubbery: 4 files under /code did not compile\" > \$log; [[ \$(not_compiled) == 4 ]]"'
+ok "no compile report is 0" 'bt "log=$T/none; [[ \$(not_compiled) == 0 ]]"'
+ok "known count passes" 'bt "log=$T/l; bad=4; printf %s\\\\n \"grubbery: 4 files under /code did not compile\" > \$log; check_compiled"'
+ok "a new count stops the build" 'o=$(bt "log=$T/l; bad=4; printf %s\\\\n \"grubbery: 5 files under /code did not compile\" > \$log; check_compiled" 2>&1) && exit 1; [[ $o == *"reports 5"*"expects 4"* ]]'
+ok "a missing report stops a build that expects failures" 'o=$(bt "log=$T/none; bad=4; check_compiled" 2>&1) && exit 1; [[ $o == *"reports 0"* ]]'
+ok "the bare boot is not golden" 'bt "snap_path() { echo $T/snaps/\$2.tar.zst; }; mkdir -p $T/snaps; : > $T/snaps/golden.tar.zst; bare_snap; [[ -f $T/snaps/bare.tar.zst && ! -e $T/snaps/golden.tar.zst ]]"'
+ok "build has no rm before its final snap" '! grep -q "rm -f \"\$(snap_path" "$here/../platform/build.sh"'
+ok "build removes its download dir" 'grep -q "trap .rm -rf \"\$src\". EXIT" "$here/../platform/build.sh"'
+ok "build dies when the base mount never appears" 'grep -q "the mount of %base did not appear" "$here/../platform/build.sh"'
 ok "dojo refuses a dead ship" 'o=$(bt '"'"'alive() { return 1; }; dojo hi'"'"' 2>&1) && exit 1; [[ $o == *"~pex is not running"* ]]'
 
 # --- platform guard ---
 mkdir -p "$FLEET_HOME/snaps/pair"; : > "$FLEET_HOME/snaps/pair/golden.tar.zst"
-ok "build refuses a set that has a golden" '! out=$(PLATFORM_SET=pair FLEET_HOME=$FLEET_HOME FLEET_CONF=$FLEET_CONF "$here/../platform/build.sh" 2>&1) && [[ $out == *"already has a golden"* ]]'
+ok "build refuses a set that has a golden" 'out=$(PLATFORM_SET=pair FLEET_HOME=$FLEET_HOME FLEET_CONF=$FLEET_CONF "$here/../platform/build.sh" 2>&1) && exit 1; [[ $out == *"already has a golden"* && $out == *"fleet archive"* && $out == *"delete $FLEET_HOME/snaps/pair"* ]]'
+rm "$FLEET_HOME/snaps/pair/golden.tar.zst"
+ok "build refuses a pier left by a failed build" 'out=$(PLATFORM_SET=pair FLEET_HOME=$FLEET_HOME FLEET_CONF=$FLEET_CONF "$here/../platform/build.sh" 2>&1) && exit 1; [[ $out == *"exists from an earlier build"* ]]'
 
 # --- summary ---
 echo "unit: $pass passed, $fail failed"
