@@ -8,7 +8,7 @@
 - lattice: done dev-platform (lattice worktree ~/software/personal/lattice-dev-platform, 096ccc7; set lattice-dev, ~mec :8120; unpushed)
 - calendar: done dev-platform (calendar worktree ~/software/personal/calendar-dev-platform, 6124feb on v31 9ebff35; set calendar, ~rux :8121; 76 tests offline and on ship; unpushed)
 - orrery: done dev-platform (orrery worktree ~/software/personal/orrery-dev-platform, 7a7053f on v103 3f54c93; set orrery, ~wyl :8122; 249 tests offline and on ship; key/mcp/page gates ALL OK; unpushed)
-- auspex: pending
+- auspex: done dev-platform (auspex worktree ~/software/personal/auspex-dev-platform, 94ae1e8 on 19 c8e6b9f; set auspex, ~nep :8123; ship 202, offline web 52 (other 3 suites need kelvin 408 zuse); api-matrix OK; xship needs a 2nd ship; unpushed)
 - armillary: pending
 - register: pending
 - mud: pending
