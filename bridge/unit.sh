@@ -46,6 +46,21 @@ ok "down ship names fleet up" '! out=$(u_eval pair aaa sell 1 2>&1) && [[ $out =
 ok "wrap measures before rendering" '[[ $(u_wrap sell 1) == *"(met 3 (jam q.v))"* ]]'
 ok "wrap is one line" '[[ $(u_wrap sell 1 | wc -l) -eq 1 ]]'
 
+# --- fix round 1: cap literal, escapes, malformed input, text mode ---
+ok "dots 0" '[[ $(u_dots 0) == 0 ]]'
+ok "dots 999" '[[ $(u_dots 999) == 999 ]]'
+ok "dots 1000" '[[ $(u_dots 1000) == 1.000 ]]'
+ok "dots 65536" '[[ $(u_dots 65536) == 65.536 ]]'
+ok "dots 1234567" '[[ $(u_dots 1234567) == 1.234.567 ]]'
+ok "wrap uses dotted cap" '[[ $(u_wrap sell 1) == *"(gth n 65.536)"* ]]'
+ok "text wrap" '[[ $(u_wrap text 1) == *"!<(@t v)"* && $(u_wrap text 1) == *"65.536"* ]]'
+fails "non-numeric cap refused" 'U_MAX_BYTES="1) (foo" bash -c "source $here/u"'
+ok "escaped quote and backslash" '[[ $(u_text "'"'"'a\\'"'"'b\\\\c'"'"'") == "a'"'"'b\\c" ]]'
+ok "utf-8 inside quotes" '[[ $(u_text "'"'"'é'"'"'") == "é" ]]'
+ok "empty ok result" '[[ $(u_print "[0 %avow 0 %noun [%ok 0]]" | wc -l) -eq 1 ]] && u_print "[0 %avow 0 %noun [%ok 0]]"'
+ok "garbled ok fails cleanly" 'o=$(u_print "[0 %avow 0 %noun [%ok 0xzz]]" 2>&1) && exit 1; [[ $o == u:* && $o != *Traceback* ]]'
+ok "truncated line fails cleanly" 'o=$(u_print "[0 %avow 0 %noun [%ok" 2>&1) && exit 1; [[ $o == u:* && $o != *Traceback* ]]'
+
 # --- summary ---
 echo "unit: $pass passed, $fail failed"
 (( fail == 0 ))

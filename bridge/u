@@ -8,6 +8,13 @@ source "$U_DIR/../fleet/fleet"
 # a result is measured on the ship before it is rendered: rendering a big
 # state with sell blocked ~zod for half an hour on 2026-10-12
 U_MAX_BYTES=${U_MAX_BYTES:-65536}
+[[ $U_MAX_BYTES =~ ^[0-9]+$ ]] || die "U_MAX_BYTES must be a non-negative integer, got: $U_MAX_BYTES"
+
+u_dots() { # n -> n with dot groups of three, the Hoon @ud form
+  local n=$((10#$1)) out=
+  while (( n >= 1000 )); do out=$(printf '.%03d%s' $((n % 1000)) "$out"); n=$((n / 1000)); done
+  echo "$n$out"
+}
 
 u_target() { # set[:ship] -> "set ship"
   local set=${1%%:*} ship
@@ -24,20 +31,24 @@ u_wrap() { # mode hoon -> one-line thread source returning [%ok text] or [%big n
     text) render='!<(@t v)' ;;
     *) die "u_wrap: unknown mode $1" ;;
   esac
-  printf '%s\n' "=/  m  (strand ,vase)  ;<  =bowl  bind:m  get-bowl  =/  our  our.bowl  =/  now  now.bowl  =/  v=vase  !>($2)  =/  n=@ud  (met 3 (jam q.v))  ?:  (gth n $U_MAX_BYTES)  (pure:m !>([%big n]))  (pure:m !>([%ok $render]))"
+  printf '%s\n' "=/  m  (strand ,vase)  ;<  =bowl  bind:m  get-bowl  =/  our  our.bowl  =/  now  now.bowl  =/  v=vase  !>($2)  =/  n=@ud  (met 3 (jam q.v))  ?:  (gth n $(u_dots "$U_MAX_BYTES"))  (pure:m !>([%big n]))  (pure:m !>([%ok $render]))"
 }
 
 u_text() { # vere's printed atom ('quoted', %term, decimal, 0xhex) -> text
   python3 -I -c '
 import re, sys
-s = sys.argv[1]
-if s.startswith("\x27"):
-    sys.stdout.write(re.sub(r"\\(.)", r"\1", s[1:-1]))
-elif s.startswith("%"):
-    sys.stdout.write(s[1:])
-else:
-    n = int(s.replace(".", ""), 0)
-    sys.stdout.write(n.to_bytes((n.bit_length() + 7) // 8, "little").decode("utf-8", "replace"))
+try:
+    s = sys.argv[1]
+    if s.startswith("\x27"):
+        out = re.sub(r"\\(.)", r"\1", s[1:-1])
+    elif s.startswith("%"):
+        out = s[1:]
+    else:
+        n = int(s.replace(".", ""), 0)
+        out = n.to_bytes((n.bit_length() + 7) // 8, "little").decode("utf-8", "replace")
+    sys.stdout.write(out)
+except Exception:
+    sys.exit(1)
 ' "$1"
 }
 
@@ -45,13 +56,20 @@ u_leaves() { # a failed thread line -> its %leaf texts, one per line
   python3 -I -c '
 import re, sys
 for m in re.findall(r"%leaf ((?:\d+ )*)0\]", sys.argv[1]):
-    print("".join(chr(int(c)) for c in m.split()))
+    try:
+        print(bytes(int(c) for c in m.split()).decode("utf-8", "replace"))
+    except Exception:
+        pass
 ' "$1"
 }
 
 u_print() { # khan result line -> text on stdout (0), or error on stderr (1)
   local re_ok='^\[0 %avow 0 %noun \[%ok (.+)\]\]$' re_big='^\[0 %avow 0 %noun \[%big ([0-9.]+)\]\]$'
-  if [[ $1 =~ $re_ok ]]; then u_text "${BASH_REMATCH[1]}"; echo; return 0; fi
+  if [[ $1 =~ $re_ok ]]; then
+    local txt
+    if txt=$(u_text "${BASH_REMATCH[1]}" 2>/dev/null); then echo "$txt"; return 0; fi
+    echo "u: ${1:0:300}" >&2; return 1
+  fi
   if [[ $1 =~ $re_big ]]; then
     echo "u: the result is ${BASH_REMATCH[1]//./} bytes, over the $U_MAX_BYTES-byte cap; narrow the query (or raise U_MAX_BYTES with care)" >&2
     return 1
