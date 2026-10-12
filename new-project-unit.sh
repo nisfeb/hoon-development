@@ -255,6 +255,26 @@ ok "cleanup: a set claimed by this tool" 'cleanup up1 --root "$R" && [[ ! -e $FL
 ok "cleanup: the retired append is newline-safe" 'grep -qx bud "$FLEET_CONF/retired" && grep -qx "$su" "$FLEET_CONF/retired"'
 git -C "$FLEET_CONF" checkout -q sets.conf
 
+# --- round 3: own repo, basename, a scaffold that fails before git init ---
+mkdir -p "$T/nested"; git -C "$T/nested" init -q
+run nest --root "$T/nested" --no-commit-set
+rm -rf "$T/nested/nest/.git"
+fails "cleanup: a project dir that is not its own git repo" 'cleanup nest --root "$T/nested"'
+ok "cleanup: says so, and leaves it" 'cleanup nest --root "$T/nested"; grep -q "not its own git repo" "$T/out" && [[ -d $T/nested/nest ]]'
+git -C "$FLEET_CONF" checkout -q sets.conf
+run bn --root "$R" --no-commit-set
+mv "$R/bn" "$R/bn-x"
+sed -i "s#^proj=.*#proj=$R/bn-x#" "$R/bn-x/.new-project"
+sed -i "s#root=$R/bn\$#root=$R/bn-x#" "$FLEET_CONF/sets.conf"
+fails "cleanup: a recorded path not named after the set" 'cleanup bn'
+ok "cleanup: says so, and leaves it" 'cleanup bn; grep -q "not named" "$T/out" && [[ -d $R/bn-x ]] && grep -q "^bn " "$FLEET_CONF/sets.conf"'
+git -C "$FLEET_CONF" checkout -q sets.conf
+rsync() { return 1; }
+run early --root "$R" || true
+unset -f rsync
+ok "scaffold failing before git init: no --cleanup command" '! grep -q -- "--cleanup" "$T/out"'
+ok "scaffold failing before git init: by-hand removal of the dir" 'grep -q "rm -rf .*$R/early" "$T/out" && [[ ! -d $R/early/.git ]]'
+
 # --- small things ---
 ok "sed replacement escapes # & \\ /" '[[ $(printf x | sed "s#x#$(sed_esc "a#b&c\\d/e")#") == "a#b&c\\d/e" ]]'
 mkdir -p "$T/nogit"; cp "$FLEET_CONF"/{kernels.conf,protected,retired,sets.conf} "$T/nogit/"

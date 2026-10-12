@@ -162,21 +162,23 @@ new_desk() { # desk: |new-desk and |mount it, unless mounted already
 # --- the steps ---
 scaffold() { # the project tree from template/, with the name, ship and port filled in
   local f g
-  mkdir -p "$proj"
-  printf 'set=%s\nship=%s\nport=%s\nproj=%s\n' "$name" "$ship" "$port" "$proj" > "$proj/.new-project"   # --cleanup's marker
-  cp -R "$TPL"/. "$proj"/
-  mv "$proj/gitignore" "$proj/.gitignore"
-  while IFS= read -r f; do mv "$f" "${f%/*}/$(basename "$f" | sed "s/@@NAME@@/$name/")"; done < <(find "$proj" -depth -name '*@@NAME@@*')
+  # run under `|| die`, where set -e is off: every command checks itself
+  mkdir -p "$proj" || return 1
+  printf 'set=%s\nship=%s\nport=%s\nproj=%s\n' "$name" "$ship" "$port" "$proj" > "$proj/.new-project" || return 1   # --cleanup's marker
+  cp -R "$TPL"/. "$proj"/ || return 1
+  mv "$proj/gitignore" "$proj/.gitignore" || return 1
+  while IFS= read -r f; do mv "$f" "${f%/*}/$(basename "$f" | sed "s/@@NAME@@/$name/")" || return 1; done < <(find "$proj" -depth -name '*@@NAME@@*')
   while IFS= read -r -d '' g; do
     sed -i -e "s#@@NAME@@#$(sed_esc "$name")#g" -e "s#@@SHIP@@#$(sed_esc "$ship")#g" \
-      -e "s#@@PORT@@#$(sed_esc "$port")#g" -e "s#@@HD@@#$(sed_esc "$HD")#g" "$g"
+      -e "s#@@PORT@@#$(sed_esc "$port")#g" -e "s#@@HD@@#$(sed_esc "$HD")#g" "$g" || return 1
   done < <(grep -rlZ '@@' "$proj")
-  rsync -a --delete --exclude .git "$HD/kit/" "$proj/scripts/hoon-test-kit/"
-  git -C "$HD" rev-parse --short HEAD > "$proj/scripts/hoon-test-kit/.kit-version"
-  git init -q -b master "$proj"
-  git -C "$proj" config user.name nisfeb
-  git -C "$proj" config user.email business@nisfeb.com
-  echo "tree=$(tree_of "$proj")" >> "$proj/.new-project"   # the tree as made, before any commit
+  rsync -a --delete --exclude .git "$HD/kit/" "$proj/scripts/hoon-test-kit/" || return 1
+  git -C "$HD" rev-parse --short HEAD > "$proj/scripts/hoon-test-kit/.kit-version" || return 1
+  git init -q -b master "$proj" || return 1
+  git -C "$proj" config user.name nisfeb || return 1
+  git -C "$proj" config user.email business@nisfeb.com || return 1
+  local t; t=$(tree_of "$proj") || return 1
+  echo "tree=$t" >> "$proj/.new-project"   # the tree as made, before any commit
 }
 tree_of() { # dir -> the git tree of everything there git would add (ignores honoured)
   local idx; idx=$(mktemp)
@@ -186,7 +188,7 @@ tree_of() { # dir -> the git tree of everything there git would add (ignores hon
 }
 add_set() { # the set's line in sets.conf
   set_text=$(printf '%s  stock  %s  %s  %s%s' "$name" "$port" "$ship" "$MARK" "$proj")
-  printf '%s\n' "$set_text" >> "$FLEET_CONF/sets.conf"
+  printf '%s\n' "$set_text" >> "$FLEET_CONF/sets.conf" || return 1
 }
 subject() { # long short: the long subject if it fits the lint's 72, else the short one
   if ((${#1} <= 72)); then echo "$1"; else echo "$2"; fi
@@ -209,8 +211,8 @@ git_commit_set() {
     -m "$(fmt -w 72 <<< "Made by new-project for the new project $name: set $name, ~$ship, port $port.")"
 }
 install_desk() { # copy desk/ in, commit, install, wait for the agent
-  new_desk "$name"
-  rsync -a --delete "$proj/desk/" "$pier/$name/"
+  new_desk "$name" || return 1
+  rsync -a --delete "$proj/desk/" "$pier/$name/" || return 1
   dojo "|commit %$name"
   wait_for ".^(? %cu /(scot %p our)/$name/(scot %da now)/app/$name/hoon)" 300 "the commit of %$name"
   dojo "|install our %$name"
@@ -218,7 +220,7 @@ install_desk() { # copy desk/ in, commit, install, wait for the agent
   [[ $(count) == 0 ]] || die "%$name runs but its /x/count scry did not answer 0"
 }
 first_commit() {
-  git -C "$proj" add -A
+  git -C "$proj" add -A || return 1
   git -C "$proj" commit -q -m "$(subject "feat: initial $name desk with fleet set and tests" "feat: initial desk with fleet set and tests")" \
     -m "$(fmt -w 72 <<< "A Gall agent with a versioned state and a counter poke, and its fleet set $name (~$ship, port $port) built from the hoon-development dev platform. The test kit is vendored, with offline and ship suites for the lib and the agent. TESTING.md says how to reset, test and inspect it.")" || return 1
   echo "first=$(git -C "$proj" rev-parse HEAD)" >> "$proj/.new-project"
@@ -245,6 +247,11 @@ on_fail() { # the EXIT trap: say where it stopped and how to clean up
   ((rc != 0)) || return 0
   say "FAILED at step $NSTEP after $(elapsed)"
   [[ -f $proj/.new-project ]] || return 0
+  if [[ ! -d $proj/.git ]]; then   # stopped before git init: --cleanup would refuse it
+    say "the scaffold stopped before git init; remove what it made by hand:"
+    echo "  rm -rf $(printf %q "$proj")"
+    return 0
+  fi
   ((commit_set)) && [[ -n ${set_added:-} ]] && say "sets.conf is left uncommitted"
   say "to clean up everything this run made:"
   echo "  $(printf %q "$HD/new-project") --cleanup $name --root $(printf %q "$root")"
@@ -300,6 +307,9 @@ main_new() {
 project_untouched() { # dir -> 0, or 1 with the reason on stdout
   local d=$1 first head st bad
   first=$(sed -n 's/^first=//p' "$d/.new-project")
+  # every git check below must be about this dir's own repo, never a parent's
+  [[ $(git -C "$d" rev-parse --show-toplevel 2>/dev/null) == "$(cd "$d" && pwd -P)" ]] ||
+    { echo "it is not its own git repo (no .git of its own)"; return 1; }
   [[ -z $(git -C "$d" remote) ]] || { echo "it has a remote ($(git -C "$d" remote | head -1))"; return 1; }
   ! git -C "$d" rev-parse -q --verify refs/stash >/dev/null || { echo "it has a stash"; return 1; }
   (($(git -C "$d" for-each-ref refs/heads | wc -l) <= 1)) || { echo "it has more than one branch"; return 1; }
@@ -329,6 +339,7 @@ cleanup_main() {
     if ((root_given)) && [[ $(cd "$root" 2>/dev/null && pwd)/$name != "$recorded" ]]; then
       die "set $name was made for the project $recorded, not $root/$name; not touching it"
     fi
+    [[ ${recorded##*/} == "$name" ]] || die "set $name's recorded project $recorded is not named $name; not touching it"
     proj=$recorded
     [[ -d $proj ]] || die "set $name's project $proj is missing; not touching the set (clean it up by hand if it really is abandoned)"
     ships=$(set_ships "$name")
@@ -339,6 +350,7 @@ cleanup_main() {
   mark=$proj/.new-project
   grep -qx "set=$name" "$mark" 2>/dev/null || die "$proj has no new-project marker for set $name (.new-project with set=$name); not touching it"
   grep -qxF "proj=$proj" "$mark" || die "$mark records another path than $proj; not touching it"
+  [[ ${proj##*/} == "$name" ]] || die "$proj is not named $name; not touching it"
   s=$(sed -n 's/^ship=//p' "$mark")
   if [[ -n $raw ]]; then grep -qx "$s" <<< "$ships" || die "the marker's ship ~$s is not in set $name; not touching either"
   else ships=$s; fi
