@@ -86,6 +86,18 @@ ok "real vere ok form" '[[ $(u_print "[0 %avow 0 %noun 27503 '"'"'%.y'"'"']") ==
 ok "real vere big form in hex" '(u_print "[0 %avow 0 %noun %big 0xf2aa0e]" 2>&1 || true) | grep -q "15903246 bytes"'
 ok "real vere big form" '(u_print "[0 %avow 0 %noun %big 184]" 2>&1 || true) | grep -q "184 bytes"'
 
+# build.sh wait_for/dojo, extracted and run with stubs (no ship, no tmux)
+bf=$(sed -n '/^alive()/,/^has_desk()/p' "$here/../platform/build.sh" | sed '$d')
+bt() { # body: run wait_for/dojo with every ship call stubbed
+  ( die() { echo "die: $*" >&2; exit 1; }; say() { :; }; sleep() { :; }
+    FLEET_SESSION=x ship=pex SET=dev; F=: ; U=:
+    eval "$bf"; eval "$1" )
+}
+ok "wait_for gives up after 3 crashes" 'o=$(bt '"'"'alive() { return 1; }; F() { :; }; wait_for h 1500'"'"' 2>&1) && exit 1; [[ $o == *"crashed 3 times"* ]]'
+ok "wait_for survives one crash" 'bt '"'"'n=0; alive() { n=$((n+1)); [[ $n -gt 1 ]]; }; F() { :; }; ustub() { echo %.y; }; U=ustub; wait_for h 60'"'"''
+ok "wait_for deadline is wall time" 'o=$(bt '"'"'alive() { return 0; }; U() { echo %.n; }; SECONDS=0; sleep() { SECONDS=$((SECONDS+100)); }; wait_for h 150'"'"' 2>&1) && exit 1; [[ $o == *"timed out after 150"* ]]'
+ok "dojo refuses a dead ship" 'o=$(bt '"'"'alive() { return 1; }; dojo hi'"'"' 2>&1) && exit 1; [[ $o == *"~pex is not running"* ]]'
+
 # --- platform guard ---
 mkdir -p "$FLEET_HOME/snaps/pair"; : > "$FLEET_HOME/snaps/pair/golden.tar.zst"
 ok "build refuses a set that has a golden" '! out=$(PLATFORM_SET=pair FLEET_HOME=$FLEET_HOME FLEET_CONF=$FLEET_CONF "$here/../platform/build.sh" 2>&1) && [[ $out == *"already has a golden"* ]]'
