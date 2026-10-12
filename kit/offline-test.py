@@ -278,7 +278,7 @@ def main():
     res = clean(out.stdout)
     print('\n'.join(log))
     print('\n'.join(l for l in res.splitlines() if '%.y <<>>' not in l))
-    ok, bad = res.count('%.y <<>>'), res.count('%.n <<')
+    ok, bad = res.count('%.y <<>>'), len(re.findall(r'%\.n\s+<<', res))
     print(f'{ok} passed, {bad} failed, of {len(arms)}')
     sys.exit(0 if arms and ok == len(arms) else 1)
 
