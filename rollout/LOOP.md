@@ -32,7 +32,7 @@ Roll out the hoon-development dev and test system to this machine's Urbit projec
 4. Vendor the kit from `hoon-development/kit` into the project (`scripts/hoon-test-kit`), point `hoon-test.conf` at the new set, and get the project's existing Hoon suites running on it. Add offline suites for its pure libs.
 5. Write `TESTING.md` in the project: how to reset its set, run offline tests, run ship tests, and inspect it with `u <set>`.
 6. Run everything. Commit in small commits that pass the Doom commit lint, with no AI trailers. Do not push or open PRs; record the branch in the state file for me.
-7. Mark it `done` or `blocked`, and save one lattice entry describing the project's new test setup.
+7. Stop its set (`fleet down <set>`) so finished projects do not keep ships running; `fleet reset <set> compiled` brings it back in seconds. Mark it `done` or `blocked`, and save one lattice entry describing the project's new test setup.
 
 ## Rules
 
