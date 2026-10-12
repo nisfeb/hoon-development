@@ -2,6 +2,10 @@
 
 `build.sh` builds the `dev` fleet set (~pex, port 8100, kernel `stock`): a fresh fake ship with grubbery, pinned in `grubbery.ref`, and the `%unix` desk, saved as the set's `golden` snapshot. `fleet reset dev` returns to it; `../bridge/u dev ...` looks inside.
 
+`PLATFORM_SET=<set> build.sh` builds another set the same way. A set of several ships (`pair stock 8124 aaa bbb` in `fleet/sets.conf`) gets the platform on every ship: `fleet golden` boots and links them all, then build.sh installs grubbery and `%unix` on each in turn (one download for the set), checks each one's compile report (`~/fleet/run/<ship>.build.log`), and saves one golden for the set. Each ship takes the same 7 to 25 minutes, so a two-ship set takes about twice as long. A one-ship set builds exactly as before.
+
+`unit.sh` checks build.sh with the fleet, u, tmux and the download stubbed: the one-ship sequence, every ship of a two-ship set getting both desks, and the refusals (a leftover pier of any ship, a bad compile report on any ship). It needs no ship and takes a few seconds; `../bridge/unit.sh` checks build.sh's wait and compile-report helpers.
+
 ## Snapshots
 
 `fleet golden` boots the bare ship first and snapshots it; build.sh renames that snapshot to `bare.tar.zst` straight away, so `golden.tar.zst` exists only after a complete build. If a build fails, `fleet reset dev` refuses (there is no golden) instead of returning to a ship without grubbery. To rebuild, archive the pier (`fleet archive ~/fleet/piers/pex`) and delete `~/fleet/snaps/dev`; build.sh refuses while either is there.
