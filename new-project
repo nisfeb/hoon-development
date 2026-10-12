@@ -1,0 +1,236 @@
+#!/usr/bin/env bash
+# new-project <name> [--root DIR] [--dry-run] [--no-commit-set]
+#
+# Make a new Urbit project with the whole dev setup, without asking
+# anything: a git repo at <root>/<name> holding a small Gall desk (desk/),
+# its own fleet set built from the dev platform with the desk installed
+# and saved as the `compiled` snapshot, the test kit vendored, offline and
+# ship suites run once, TESTING.md, and a first commit. The set's line in
+# fleet/sets.conf is committed here in hoon-development.
+#
+#   --root DIR       where the project goes (default ~/software/personal)
+#   --dry-run        print every step and the chosen ship and port; change nothing
+#   --no-commit-set  leave the sets.conf line uncommitted (throwaway runs)
+#
+# The platform build takes 7 to 25 minutes. Every step prints a progress
+# line and its time; any failure exits non-zero and says what is left.
+# Sourced (new-project-unit.sh), it only defines its functions.
+set -euo pipefail
+HD=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+F=$HD/fleet/fleet; U=$HD/bridge/u; TPL=$HD/template
+source "$F"
+SOFTWARE=${NP_SOFTWARE:-$HOME/software}
+die() { echo "new-project: error: $*" >&2; exit 1; }
+say() { echo "new-project: $*"; }
+FLEET_WHO=${FLEET_WHO:-new-project}; export FLEET_WHO
+
+# every galaxy name (hoon.hoon's suffixes): a fake ship's name is one of these
+GALAXIES='zodnecbudwessevpersutletfulpensytdurwepserwylsunrypsyxdyrnuphebpeglupdepdysputlughecryttyvsydnexlunmeplutseppesdelsulpedtemledtulmetwenbynhexfebpyldulhetmevruttylwydtepbesdexsefwycburderneppurrysrebdennutsubpetrulsynregtydsupsemwynrecmegnetsecmulnymtevwebsummutnyxrextebfushepbenmuswyxsymselrucdecwexsyrwetdylmynmesdetbetbeltuxtugmyrpelsyptermebsetdutdegtexsurfeltudnuxruxrenwytnubmedlytdusnebrumtynseglyxpunresredfunrevrefmectedrusbexlebduxrynnumpyxrygryxfeptyrtustyclegnemfermertenlusnussyltecmexpubrymtucfyllepdebbermughuttunbylsudpemdevlurdefbusbeprunmelpexdytbyttyplevmylwedducfurfexnulluclennerlexrupnedlecrydlydfenwelnydhusrelrudneshesfetdesretdunlernyrsebhulrylludremlysfynwerrycsugnysnyllyndyndemluxfedsedbecmunlyrtesmudnytbyrsenwegfyrmurtelreptegpecnelnevfes'
+
+name= root=$HOME/software/personal dry=0 commit_set=1
+proj= ship= port= pier= vere=
+T0=$SECONDS NSTEP=0 STEPS=9 STEP_T=$SECONDS
+
+parse() { # args
+  while (($#)); do
+    case $1 in
+      --root) (($# >= 2)) || die "--root needs a directory"; root=$2; shift 2 ;;
+      --root=*) root=${1#--root=}; shift ;;
+      --dry-run) dry=1; shift ;;
+      --no-commit-set) commit_set=0; shift ;;
+      -h|--help) sed -n '2,17p' "$HD/new-project" | sed 's/^# \{0,1\}//'; exit 0 ;;
+      -*) die "unknown option $1" ;;
+      *) [[ -z $name ]] || die "one name only (got $name and $1)"; name=$1; shift ;;
+    esac
+  done
+  [[ -n $name ]] || die "usage: new-project <name> [--root DIR] [--dry-run] [--no-commit-set]"
+  root=${root%/}; proj=$root/$name
+}
+valid_name() { [[ $1 =~ ^[a-z][a-z0-9-]*$ ]]; }
+check_name() { # refuse a bad name, an existing project or set
+  valid_name "$name" || die "bad name '$name': a lowercase term, [a-z][a-z0-9-]*"
+  [[ ! -e $proj ]] || die "$proj exists"
+  [[ -z $(set_line "$name") ]] || die "fleet set '$name' exists in sets.conf"
+  [[ ! -e $FLEET_HOME/snaps/$name ]] || die "$FLEET_HOME/snaps/$name exists (an old set of that name)"
+  [[ -d $root ]] || die "no directory $root"
+  if ((commit_set && !dry)); then
+    git -C "$FLEET_CONF" diff --quiet HEAD -- sets.conf ||
+      die "fleet/sets.conf has uncommitted changes; commit them first (or use --no-commit-set)"
+  fi
+}
+
+# --- ship names and ports never used on this machine ---
+used_names() { # -> every ship name this machine has used, one per line
+  local f
+  {
+    # every set's ships, now and in sets.conf's history, and their path= ships
+    { conf sets.conf; git -C "$FLEET_CONF" log -p --format= -- sets.conf 2>/dev/null | sed -n 's/^[-+]//p' | sed -e 's/#.*//'; } |
+      awk 'NF >= 4 && $3 ~ /^[0-9]+$/ {for (i = 4; i <= NF; i++) print $i}' | sed 's/^path=//; s/:.*//'
+    conf protected | sed 's#.*/##'
+    [[ ! -f $FLEET_CONF/retired ]] || conf retired | tr -s ' \t' '\n'
+    # piers on disk, fleet's run files and archives
+    find "$FLEET_HOME" "$SOFTWARE" -maxdepth 5 -name .urb -type d 2>/dev/null | xargs -r -n1 dirname | xargs -r -n1 basename
+    for f in "$FLEET_HOME"/piers/* "$FLEET_HOME"/run/* "$FLEET_HOME"/archive/*; do
+      [[ -e $f ]] || continue; f=${f##*/}; f=${f%%.*}; echo "${f##*_}"
+    done
+    find "$SOFTWARE" -maxdepth 2 -type d -regextype egrep -regex '.*/[a-z]{3}' -printf '%f\n' 2>/dev/null
+  } | sed 's/^~//' | sort -u
+}
+pick_ship() { # -> the first galaxy name no ship here has ever used
+  local used i g
+  used=$(used_names)
+  for ((i = 0; i < ${#GALAXIES}; i += 3)); do
+    g=${GALAXIES:i:3}
+    grep -qx "$g" <<< "$used" || { echo "$g"; return 0; }
+  done
+  die "every galaxy name has been used on this machine"
+}
+listening() { ss -Hlnt 2>/dev/null | awk '{n = split($4, a, ":"); print a[n]}' | sort -un; }
+pick_port() { # -> a port above every set's, that nothing listens on
+  local top p busy
+  top=$(conf sets.conf | awk '$3 ~ /^[0-9]+$/ {e = $3 + NF - 4; for (i = 4; i <= NF; i++) if ($i ~ /=/) e--; if (e > m) m = e} END {print m + 0}')
+  ((top >= 8099)) || top=8099
+  busy=$(listening)
+  for ((p = top + 1; p < 65536; p++)); do
+    grep -qx "$p" <<< "$busy" || { echo "$p"; return 0; }
+  done
+  die "no free port above $top"
+}
+
+# --- progress ---
+step() { # text: start a step, closing the last one
+  ((NSTEP == 0 || dry)) || say "  done in $((SECONDS - STEP_T)) s"
+  NSTEP=$((NSTEP + 1)); STEP_T=$SECONDS
+  say "[$NSTEP/$STEPS] $* ($(elapsed) elapsed)"
+}
+elapsed() { local s=$((SECONDS - T0)); printf '%dm%02ds' $((s / 60)) $((s % 60)); }
+dry_note() { echo "    would: $*"; }
+
+# --- ship helpers (stubbed in the unit check) ---
+fl() { env -u TMUX "$F" "$@" </dev/null; }
+build_set() { env -u TMUX PLATFORM_SET="$name" "$HD/platform/build.sh" </dev/null; }
+uq() { env -u TMUX "$U" "$name" "$1"; }
+dojo() { # type one line into the ship's dojo
+  alive || die "~$ship is not running (no tmux window $FLEET_SESSION:$ship)"
+  env -u TMUX tmux send-keys -t "=$FLEET_SESSION:$ship" -l "$1"
+  env -u TMUX tmux send-keys -t "=$FLEET_SESSION:$ship" Enter
+}
+alive() { tmux list-windows -t "=$FLEET_SESSION" -F '#W' 2>/dev/null | grep -qx "$ship"; }
+wait_for() { # hoon-loobean seconds what; restarts a crashed ship (vere 4.6), at most twice
+  local deadline=$((SECONDS + $2)) crashes=0
+  while ((SECONDS < deadline)); do
+    if ! alive; then
+      ((++crashes < 3)) || die "~$ship crashed $crashes times while waiting for $3"
+      say "  ~$ship died (vere crash?); restarting it from its event log"; fl up "$name"
+    fi
+    [[ $(uq "$1" 2>/dev/null) == '%.y' ]] && return 0
+    sleep 3
+  done
+  die "timed out after $2 s waiting for $3; read the dojo (tmux attach -t $FLEET_SESSION, window $ship)"
+}
+poke_bump() { # n: poke the agent over conn.sock; vere prints [0 %avow 0 %noun 0] for %.y
+  khan "$vere" "$pier" "=/  m  (strand ,vase)  ;<  ~  bind:m  (poke [~$ship %$name] %$name-action !>([%bump $1]))  (pure:m !>(%.y))" | grep -q 'noun 0\]$'
+}
+count() { uq ".^(@ud %gx /(scot %p our)/$name/(scot %da now)/count/noun)"; }
+kit() { (cd "$proj" && VERE=$vere scripts/hoon-test-kit/hoon-test.sh "$pier" "$@"); }
+offline() { (cd "$proj" && VERE=$vere scripts/offline-tests.sh); }
+has_desk() { echo ".^(? %cu /(scot %p our)/$1/(scot %da now)/sys/kelvin)"; }
+new_desk() { # desk: |new-desk and |mount it, unless mounted already
+  local i
+  [[ -f $pier/$1/sys.kelvin ]] && return 0
+  dojo "|new-desk %$1"; wait_for "$(has_desk "$1")" 180 "%$1 to exist"
+  for ((i = 0; i < 120; i++)); do
+    ((i % 10 == 0)) && dojo "|mount %$1"
+    [[ -f $pier/$1/sys.kelvin ]] && return 0
+    sleep 1
+  done
+  die "the mount of %$1 did not appear at $pier/$1"
+}
+
+# --- the steps ---
+scaffold() { # the project tree from template/, with the name, ship and port filled in
+  local f g
+  mkdir -p "$proj"
+  cp -R "$TPL"/. "$proj"/
+  mv "$proj/gitignore" "$proj/.gitignore"
+  while IFS= read -r f; do mv "$f" "${f%/*}/$(basename "$f" | sed "s/@@NAME@@/$name/")"; done < <(find "$proj" -depth -name '*@@NAME@@*')
+  while IFS= read -r -d '' g; do
+    sed -i -e "s/@@NAME@@/$name/g" -e "s/@@SHIP@@/$ship/g" -e "s/@@PORT@@/$port/g" -e "s#@@HD@@#$HD#g" "$g"
+  done < <(grep -rlZ '@@' "$proj")
+  rsync -a --delete --exclude .git "$HD/kit/" "$proj/scripts/hoon-test-kit/"
+  git -C "$HD" rev-parse --short HEAD > "$proj/scripts/hoon-test-kit/.kit-version"
+  git init -q -b master "$proj"
+  git -C "$proj" config user.name nisfeb
+  git -C "$proj" config user.email business@nisfeb.com
+}
+add_set() { # the set's line in sets.conf
+  printf '%s  stock  %s  %s\n' "$name" "$port" "$ship" >> "$FLEET_CONF/sets.conf"
+}
+subject() { # long short: the long subject if it fits the lint's 72, else the short one
+  if ((${#1} <= 72)); then echo "$1"; else echo "$2"; fi
+}
+commit_set_line() {
+  git -C "$FLEET_CONF" commit -q -m "$(subject "feat: add fleet set $name (~$ship, port $port)" "feat: add a fleet set for a new project")" \
+    -m "$(fmt -w 72 <<< "Made by new-project for the new project $name: set $name, ~$ship, port $port.")" -- sets.conf
+}
+install_desk() { # copy desk/ in, commit, install, wait for the agent
+  new_desk "$name"
+  rsync -a --delete "$proj/desk/" "$pier/$name/"
+  dojo "|commit %$name"
+  wait_for ".^(? %cu /(scot %p our)/$name/(scot %da now)/app/$name/hoon)" 300 "the commit of %$name"
+  dojo "|install our %$name"
+  wait_for ".^(? %gu /(scot %p our)/$name/(scot %da now)/\$)" 900 "%$name to run"
+  [[ $(count) == 0 ]] || die "%$name runs but its /x/count scry did not answer 0"
+}
+first_commit() {
+  git -C "$proj" add -A
+  git -C "$proj" commit -q -m "$(subject "feat: initial $name desk with fleet set and tests" "feat: initial desk with fleet set and tests")" \
+    -m "$(fmt -w 72 <<< "A Gall agent with a versioned state and a counter poke, and its fleet set $name (~$ship, port $port) built from the hoon-development dev platform. The test kit is vendored, with offline and ship suites for the lib and the agent. TESTING.md says how to reset, test and inspect it.")"
+}
+
+plan() { # print the steps for --dry-run
+  say "dry run: nothing will change"
+  say "project $proj, set $name, ship ~$ship, port $port"
+  step "scaffold the repo";            dry_note "git init -b master $proj, nisfeb <business@nisfeb.com>; desk/ app, sur, lib, mar from template/; kit to scripts/hoon-test-kit"
+  step "offline tests";                dry_note "scripts/offline-tests.sh"
+  step "add the fleet set";            dry_note "append '$name  stock  $port  $ship' to $FLEET_CONF/sets.conf"
+  ((commit_set)) && dry_note "commit fleet/sets.conf in $HD" || dry_note "leave the line uncommitted"
+  step "build the set from the platform (7-25 min)"; dry_note "PLATFORM_SET=$name platform/build.sh"
+  step "install %$name on ~$ship";     dry_note "|new-desk, |mount, copy desk/, |commit, |install; check /x/count is 0"
+  step "test desk and ship suites";    dry_note "|new-desk %$name-test, hoon-test.sh setup, hoon-test.sh"
+  step "snapshot compiled";            dry_note "fleet snap $name compiled"
+  step "check a poke, stop the set";   dry_note "poke [%bump 2], check /x/count went up by 2; fleet down $name"
+  step "first commit";                 dry_note "feat: initial $name desk with fleet set and tests"
+  say "dry run done"
+}
+
+main() {
+  parse "$@"
+  check_name
+  ship=$(pick_ship); port=$(pick_port)
+  pier=$FLEET_HOME/piers/$ship
+  if ((dry)); then plan; return 0; fi
+  vere=$(kernel_field stock 2)
+  trap 'rc=$?; ((rc == 0)) || say "FAILED at step $NSTEP after $(elapsed); left as is: $proj${set_added:+, the set $name in sets.conf}${built:+, $pier and $FLEET_HOME/snaps/$name}"' EXIT
+  say "new project $name at $proj: set $name, ship ~$ship, port $port"
+
+  step "scaffold the repo"; scaffold || die "scaffolding $proj failed"
+  step "offline tests"; offline || die "the offline tests failed"
+  step "add the fleet set"; add_set || die "could not add the set to sets.conf"; set_added=1
+  if ((commit_set)); then commit_set_line || die "could not commit sets.conf"; say "  committed sets.conf in $FLEET_CONF"; fi
+  step "build the set from the platform (7-25 min)"; built=1; build_set || die "the platform build of set $name failed"
+  step "install %$name on ~$ship"; install_desk || die "installing %$name failed"
+  step "test desk and ship suites"; new_desk "$name-test" || die "making %$name-test failed"
+  kit setup || die "the kit setup failed"; kit || die "the ship suites failed"
+  step "snapshot compiled"; fl snap "$name" compiled || die "fleet snap $name compiled failed"
+  step "check a poke, stop the set"
+  n=$(count); [[ $n =~ ^[0-9]+$ ]] || die "the /x/count scry answered '$n'"
+  poke_bump 2 || die "the poke to %$name failed"
+  wait_for "=($((n + 2)) .^(@ud %gx /(scot %p our)/$name/(scot %da now)/count/noun))" 60 "the poke to bump the count from $n to $((n + 2))"
+  say "  a poke of [%bump 2] took the count from $n to $((n + 2))"
+  fl down "$name" || die "fleet down $name failed"
+  step "first commit"; first_commit || die "the first commit failed"
+  say "  done in $((SECONDS - STEP_T)) s"
+  say "project $name is ready at $proj ($(git -C "$proj" rev-parse --short HEAD)); set $name (~$ship, port $port) is down; fleet reset $name compiled brings it back. Total $(elapsed)."
+}
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi

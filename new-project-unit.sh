@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+# new-project-unit.sh: new-project's fast checks. No ship, tmux or vere:
+# the fleet, build.sh, u, the dojo, the kit and the offline runner are
+# stubbed and record what they did in a trace. Git is real, in temp dirs.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+export FLEET_HOME=$T/home FLEET_CONF=$T/conf NP_SOFTWARE=$T/software
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+R=$T/root
+mkdir -p "$FLEET_CONF" "$FLEET_HOME/run" "$FLEET_HOME/piers/wes" "$FLEET_HOME/archive" "$NP_SOFTWARE/sev/.urb" "$R"
+: > "$FLEET_HOME/archive/software_per.tar.zst"
+echo "stock /bin/true - 32" > "$FLEET_CONF/kernels.conf"
+echo "ricsul-bilwyt-dozzod-nisfeb" > "$FLEET_CONF/protected"
+printf '# retired\nbud\n' > "$FLEET_CONF/retired"
+git -C "$FLEET_CONF" init -q; git -C "$FLEET_CONF" config user.name unit; git -C "$FLEET_CONF" config user.email unit@example.com
+# a set that once held ~sut, since removed: its name is used for good
+printf 'one stock 9200 zod\nold stock 9250 sut\n' > "$FLEET_CONF/sets.conf"
+git -C "$FLEET_CONF" add -A; git -C "$FLEET_CONF" commit -qm one
+printf 'one stock 9200 zod\ntwo stock 9300 nec path=nec:~/x/nec\n' > "$FLEET_CONF/sets.conf"
+git -C "$FLEET_CONF" commit -qam two
+source "$here/new-project"
+
+TR=$T/trace
+rec() { echo "$*" >> "$TR"; }
+fl() { rec "fleet $*"; }
+build_set() { rec "build $name"; mkdir -p "$pier/.urb" "$FLEET_HOME/snaps/$name"; : > "$FLEET_HOME/snaps/$name/golden.tar.zst"; }
+dojo() { rec "dojo $1"; case $1 in "|mount %"*) d=${1#|mount %}; mkdir -p "$pier/$d"; : > "$pier/$d/sys.kelvin" ;; esac; }
+uq() { rec "u $1"; if [[ $1 == *count/noun\)* && $1 != =\(* ]]; then echo 0; else echo '%.y'; fi; }
+alive() { true; }
+kit() { rec "kit $*"; }
+offline() { rec "offline"; [[ -f $proj/desk/app/$name.hoon ]]; }
+poke_bump() { rec "poke $1"; }
+listening() { printf '22\n9301\n'; }
+sleep() { :; }
+run() { # args -> status; trace in $TR, output in $T/out
+  : > "$TR"
+  ( main "$@" ) > "$T/out" 2>&1
+}
+n() { grep -c -- "$1" "$TR" || true; }
+line() { grep -n -- "$1" "$TR" | head -1 | cut -d: -f1; }
+fingerprint() { (cd "$T" && find home conf software root -path conf/.git -prune -o -print0 | sort -z | xargs -0 -r stat -c '%n %s %Y' ; git -C "$FLEET_CONF" rev-parse HEAD); }
+
+pass=0 fail=0
+ok() { if ( eval "$2" ) >/dev/null 2>&1; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL: $1" >&2; fi; }
+fails() { if ( eval "$2" ) >/dev/null 2>&1; then fail=$((fail+1)); echo "FAIL (should fail): $1" >&2; else pass=$((pass+1)); fi; }
+
+# --- names ---
+for bad in Bad 1abc a_b 'a b' -x ''; do fails "name '$bad' refused" "run '$bad' --root '$R' --dry-run"; done
+for good in a ab-1 my-app x9; do ok "name $good accepted" "run $good --root '$R' --dry-run"; done
+ok "a bad name says why" 'run Bad --root "$R"; grep -q "bad name" "$T/out"'
+
+# --- refusals ---
+mkdir "$R/taken"
+fails "an existing project dir" 'run taken --root "$R"'
+ok "and names it" 'run taken --root "$R"; grep -q "$R/taken exists" "$T/out"'
+fails "an existing set" 'run two --root "$R"'
+ok "and names it" 'run two --root "$R"; grep -q "fleet set .two. exists" "$T/out"'
+mkdir -p "$FLEET_HOME/snaps/gone"
+fails "an old set's snapshots" 'run gone --root "$R"'
+fails "a missing root" 'run fine --root "$T/nope"'
+fails "an unknown option" 'run fine --root "$R" --wat'
+ok "refusals touch nothing" '[[ -z $(ls "$FLEET_HOME/piers" | grep -v wes) && $(n .) == 0 ]]'
+echo 'dirty' >> "$FLEET_CONF/sets.conf"
+fails "uncommitted sets.conf refused" 'run fine --root "$R"'
+ok "unless --no-commit-set" 'run fine --root "$R" --dry-run --no-commit-set'
+git -C "$FLEET_CONF" checkout -q sets.conf
+
+# --- chosen names and ports avoid used ones ---
+# galaxy order: zod nec bud wes sev per sut let; every one before let is
+# used by a set (zod), a path= ship (nec), retired (bud), a pier (wes),
+# a pier under ~/software (sev), an archive (per), sets.conf history (sut)
+ok "picks the first unused galaxy" '[[ $(pick_ship) == let ]]'
+ok "skips a listening port above every set" '[[ $(pick_port) == 9302 ]]'
+ok "dry run names the ship and port" 'run fine --root "$R" --dry-run; grep -q "ship ~let, port 9302" "$T/out"'
+
+# --- dry run changes nothing ---
+before=$(fingerprint)
+run dryapp --root "$R" --dry-run || true
+ok "dry run: exit 0" 'run dryapp --root "$R" --dry-run'
+ok "dry run: every step printed" '[[ $(grep -c "^new-project: \[[1-9]/9\]" "$T/out") == 9 ]]'
+ok "dry run: nothing changed" '[[ $(fingerprint) == "$before" ]]'
+ok "dry run: no ship, build or git work" '[[ $(n .) == 0 ]]'
+
+# --- a whole run, stubbed ---
+run app --root "$R" > /dev/null || { cat "$T/out" >&2; true; }
+P=$R/app
+cp "$TR" "$T/full"
+ok "run: exit 0" '[[ -d $P/.git ]] && grep -q "project app is ready" "$T/out"'
+for f in desk/app/app.hoon desk/sur/app.hoon desk/lib/app.hoon desk/mar/app/action.hoon desk/tests/lib/app.hoon desk/tests/app/app.hoon \
+         desk/lib/dbug.hoon desk/lib/default-agent.hoon desk/lib/skeleton.hoon desk/lib/test-agent.hoon desk/mar/noun.hoon \
+         desk/sys.kelvin desk/desk.bill .gitignore README.md TESTING.md hoon-test.conf scripts/offline-tests.sh \
+         scripts/hoon-test-kit/hoon-test.sh scripts/hoon-test-kit/offline-test.py scripts/hoon-test-kit/.kit-version; do
+  ok "run: $f exists" "[[ -s \$P/$f ]]"
+done
+ok "run: no placeholder left" '! grep -rq "@@" "$P" --exclude-dir=.git --exclude-dir=hoon-test-kit && [[ -z $(find "$P" -name "*@@*") ]]'
+ok "run: kelvin 408" '[[ $(cat "$P/desk/sys.kelvin") == "[%zuse 408]" ]]'
+ok "run: desk.bill starts the agent" '[[ $(cat "$P/desk/desk.bill") == "~[%app]" ]]'
+ok "run: the mark is app-action" 'grep -q "%app-action" "$P/desk/app/app.hoon"'
+ok "run: the conf's test desk" 'grep -qx "DESK=app-test" "$P/hoon-test.conf"'
+ok "run: TESTING.md names the ship and port" 'grep -q "~let" "$P/TESTING.md" && grep -q "localhost:9302" "$P/TESTING.md"'
+ok "run: offline-tests.sh is executable" '[[ -x $P/scripts/offline-tests.sh ]]'
+ok "run: repo on master, nisfeb identity" '[[ $(git -C "$P" branch --show-current) == master && $(git -C "$P" config user.email) == business@nisfeb.com && $(git -C "$P" config user.name) == nisfeb ]]'
+ok "run: one commit, by nisfeb" '[[ $(git -C "$P" rev-list --count HEAD) == 1 && $(git -C "$P" log -1 --format=%ae) == business@nisfeb.com ]]'
+ok "run: commit subject" '[[ $(git -C "$P" log -1 --format=%s) == "feat: initial app desk with fleet set and tests" ]]'
+ok "run: commit body lines fit" '! git -C "$P" log -1 --format=%B | awk "length > 72" | grep -q .'
+ok "run: no trailers" '! git -C "$P" log -1 --format=%B | grep -qi "co-authored\|generated"'
+ok "run: tree clean after commit" '[[ -z $(git -C "$P" status --porcelain) ]]'
+ok "run: the set line" 'grep -qx "app  stock  9302  let" "$FLEET_CONF/sets.conf"'
+ok "run: the set line committed" '[[ $(git -C "$FLEET_CONF" log -1 --format=%s) == "feat: add fleet set app (~let, port 9302)" ]] && git -C "$FLEET_CONF" diff --quiet HEAD'
+ok "run: steps in order" '(( $(line "^offline") < $(line "^build app") && $(line "^build app") < $(line "^dojo |install our %app") && $(line "^dojo |install our %app") < $(line "^kit setup") && $(line "^kit setup") < $(line "^kit $") && $(line "^kit $") < $(line "^fleet snap app compiled") && $(line "^fleet snap app compiled") < $(line "^poke 2") && $(line "^poke 2") < $(line "^fleet down app") ))'
+ok "run: the desk copied into the mount" '[[ -f $FLEET_HOME/piers/let/app/app/app.hoon ]]'
+ok "run: committed before install" '(( $(line "^dojo |commit %app") < $(line "^dojo |install our %app") ))'
+ok "run: the test desk made" '[[ $(n "^dojo |new-desk %app-test") == 1 ]]'
+ok "run: progress lines with timing" '[[ $(grep -c "^new-project: \[[1-9]/9\].*elapsed" "$T/out") == 9 && $(grep -c "done in" "$T/out") == 9 ]]'
+L=a-very-long-project-name-that-runs-past-the-lint
+ok "run: a long name still makes lint-sized commits" 'run $L --root "$R"; [[ $(git -C "$R/$L" log -1 --format=%s) == "feat: initial desk with fleet set and tests" ]] && ! git -C "$R/$L" log -1 --format=%B | awk "length > 72" | grep -q . && ! git -C "$FLEET_CONF" log -1 --format=%B | awk "length > 72" | grep -q .'
+[[ $(git -C "$FLEET_CONF" log -1 --format=%s) != "feat: add a fleet set for a new project" ]] || git -C "$FLEET_CONF" reset -q --hard HEAD~1
+ok "run: no-commit-set leaves the line uncommitted" 'run app2 --root "$R" --no-commit-set; grep -q "^app2 " "$FLEET_CONF/sets.conf" && ! git -C "$FLEET_CONF" diff --quiet HEAD'
+git -C "$FLEET_CONF" checkout -q sets.conf
+ok "run: a later project gets a new ship and port" 'run app3 --root "$R" --no-commit-set; grep -Eq "^app3  stock  9303  [a-z]{3}$" "$FLEET_CONF/sets.conf" && ! grep -Eq "^app3 .* (let|ful)$" "$FLEET_CONF/sets.conf"'
+git -C "$FLEET_CONF" checkout -q sets.conf
+
+# --- failures exit non-zero and say where ---
+build_set() { rec "build $name"; return 1; }
+fails "a failed build fails the run" 'run broken --root "$R" --no-commit-set'
+ok "and says which step" 'run broken2 --root "$R" --no-commit-set; grep -q "FAILED at step 4" "$T/out"'
+ok "and makes no commit" '! git -C "$R/broken2" rev-parse HEAD'
+git -C "$FLEET_CONF" checkout -q sets.conf
+build_set() { rec "build $name"; mkdir -p "$pier"; }
+offline() { rec offline; return 1; }
+fails "failing offline tests stop before the set exists" 'run broken3 --root "$R"'
+ok "and nothing is built" 'run broken4 --root "$R"; [[ $(n "^build") == 0 ]] && ! grep -q "^broken4 " "$FLEET_CONF/sets.conf"'
+
+echo "new-project unit: $pass passed, $fail failed"
+((fail == 0))

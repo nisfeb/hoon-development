@@ -1,0 +1,4 @@
+# a fake ship's pier, if you ever boot one in here
+.urb/
+*.pyc
+__pycache__/
