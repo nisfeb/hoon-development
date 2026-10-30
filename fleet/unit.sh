@@ -5,10 +5,11 @@ here=$(cd "$(dirname "$0")" && pwd)
 export T=$(mktemp -d)
 export FLEET_HOME=$T/home FLEET_CONF=$T/conf FLEET_SESSION=fleet-unit-$$
 export TMUX_TMPDIR=$T/tmux   # private tmux server, so the first start happens under our lock
-export FLEET_STOP_WAIT=3 FLEET_READY_WAIT=10 FLEET_MIN_FREE_GB=0
+export FLEET_STOP_WAIT=3 FLEET_READY_WAIT=10 FLEET_MIN_FREE_GB=0 FLEET_CLONE_PORT=9500
 cleanup() {
   tmux kill-session -t "=$FLEET_SESSION" 2>/dev/null || true
   tmux kill-session -t "=$FLEET_SESSION-decoy" 2>/dev/null || true
+  tmux kill-server 2>/dev/null || true     # the private server: clone sessions too
   kill -9 $(jobs -p) 2>/dev/null || true   # background stubs started by checks
   rm -rf "$T"
 }
@@ -243,6 +244,46 @@ ok "same-named piers archive side by side" 'echo n | fl archive "$T/one/zod" && 
 ( cd "$T/old" && mkdir -p yyy && exec "$here/t/vere-stub" yyy ) &
 sleep 0.5
 fails "archive a running pier" 'echo y | fl archive "$T/old/yyy"'
+
+# --- readiness ---
+printf '#!/usr/bin/env bash\nsed -u "/^\\r$/q" >/dev/null; printf "HTTP/1.0 200 OK\\r\\n\\r\\n~aaa"\n' > "$T/host.sh"; chmod +x "$T/host.sh"
+socat TCP-LISTEN:9399,bind=127.0.0.1,fork,reuseaddr EXEC:"$T/host.sh" & web=$!
+sleep 0.5
+ok "http probe sees the ship" 'probe_http 9399 aaa'
+fails "http probe wants the right ship" 'probe_http 9399 bbb'
+fails "http probe of a closed port" 'probe_http 9398 aaa'
+kill "$web" 2>/dev/null || true; wait "$web" 2>/dev/null || true
+bash -c 'exit 0' & dead=$!; wait "$dead" || true
+mkdir -p "$FLEET_HOME/run" "$T/gone/fff/.urb"; echo "$dead" > "$(pidfile fff)"
+ok "a dead king fails fast" 't=$SECONDS; ! ( READY_WAIT=60; await "$T/gone/fff" fff fff false ) && (( SECONDS - t < 15 ))'
+
+# --- ship snapshots and clones ---
+mkdir -p "$(ship_pier pair aaa)/.urb" "$(ship_pier pair bbb)/.urb"
+ok "up for ship snaps" 'fl up pair'
+marker aaa s1
+ok "snap ~ship" 'fl --fast snap "~aaa" s1 && [[ $(<"$(snap_dir pair s1)/aaa/marker") == s1 ]]'
+ok "ship snap restarts the ship" '[[ -n $(king_pid "$(ship_pier pair aaa)") ]]'
+ok "ship snap leaves no socket or lock" '[[ -z $(find "$(snap_dir pair s1)/aaa" -type s -o -name .vere.lock) ]]'
+ok "snap of a bare ship name" 'fl --fast snap bbb s1 && [[ -d $(snap_dir pair s1)/bbb ]]'
+ok "snap of a set name is still a set snap" 'fl --fast snap pair whole && [[ -f $(snap_path pair whole) ]]'
+CL='probe_http() { [[ -d $FLEET_HOME/clones ]]; }'   # the stub serves no HTTP
+fails "clone a running pier" 'FL_PRE="$CL" fl clone aaa 1'
+ok "clone 2 from a ship snap" 'out=$(FL_PRE="$CL" fl --as alice clone aaa 2 s1) && [[ $(echo "$out" | awk "{print \$1}" | tr "\n" " ") == "aaa-1 aaa-2 " ]]'
+ok "clones get distinct ports" '[[ $(clone_meta aaa-1 port) != $(clone_meta aaa-2 port) && $(clone_meta aaa-1 ames) != $(clone_meta aaa-2 ames) ]]'
+ok "clone holds the snapshot" '[[ $(<"$FLEET_HOME/clones/aaa-1/aaa/marker") == s1 ]]'
+ok "each clone has its own session" 'tmux has-session -t =fleet-aaa-1 && tmux has-session -t =fleet-aaa-2'
+ok "clone king found" '[[ -n $(king_pid "$FLEET_HOME/clones/aaa-1/aaa") ]]'
+ok "clone is in its own network namespace" '[[ $(readlink /proc/$(king_pid "$FLEET_HOME/clones/aaa-1/aaa")/ns/net) != $(readlink /proc/$$/ns/net) ]]'
+ok "original still runs beside its clones" '[[ -n $(king_pid "$(ship_pier pair aaa)") ]]'
+ok "ls shows clones" 'fl ls | grep "^aaa-1"'
+ok "clone from a set snapshot" 'fl down pair && FL_PRE="$CL" fl --as alice clone bbb 1 whole && [[ -d $(snap_dir pair whole)/bbb ]]'
+ok "clone from a stopped pier" 'FL_PRE="$CL" fl --as alice clone aaa 1 && [[ -d $FLEET_HOME/clones/aaa-3 ]]'
+ok "drop by someone else skips" 'fl --as bob drop aaa-1 && [[ -d $FLEET_HOME/clones/aaa-1 ]]'
+ok "drop one" 'fl --as alice drop aaa-1 && [[ ! -e $FLEET_HOME/clones/aaa-1 ]] && ! tmux has-session -t =fleet-aaa-1 2>/dev/null'
+ok "drop by ship" 'fl --as alice drop aaa && [[ -z $(clone_ids | grep aaa) ]]'
+ok "drop all" 'fl --force drop all && [[ -z $(clone_ids) ]]'
+fails "clone needs a count" 'fl clone aaa'
+fails "clone of a ship in no set" 'fl clone zzz 1'
 
 # --- ls ---
 ok "ls lists sets" 'fl ls | grep "^pair"'

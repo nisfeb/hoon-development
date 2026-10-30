@@ -31,7 +31,8 @@ dojo() { # type one line into the ship's dojo
 wait_for() { # hoon-loobean seconds: poll until u prints %.y; revives a dead ship
   local deadline=$((SECONDS + $2)) crashes=0
   while ((SECONDS < deadline)); do
-    # vere 4.6 segfaults right after grubbery's first compile; the event log
+    # vere 4.6's king segfaulted here when khan's socat hung up on a ship
+    # busy compiling grubbery (fleet's khan now waits longer); the event log
     # is intact, so bring the ship back and keep waiting, but not forever
     if ! alive; then
       ((++crashes < 3)) || die "~$ship crashed $crashes times while waiting for: $1"

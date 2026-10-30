@@ -8,7 +8,7 @@ esac
 pier=
 while (($#)); do
   case $1 in
-    -F|-B|--http-port|--loom) shift 2 ;;
+    -F|-B|-p|--http-port|--loom) shift 2 ;;
     -c) pier=$2; shift 2 ;;
     *) pier=$1; shift ;;
   esac

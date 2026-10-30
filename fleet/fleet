@@ -81,6 +81,12 @@ cmd_claim() { need_set "$1"; mkdir -p "$FLEET_HOME/claims"; echo "${2:?claim nee
 cmd_release() { need_set "$1"; rm -f "$FLEET_HOME/claims/$1"; }
 
 pidfile() { echo "$FLEET_HOME/run/$1.pid"; }
+pid_name() { # pier -> its pidfile name: the ship, or a clone's id
+  local p c
+  p=$(realpath -m "$1"); c=$(realpath -m "$FLEET_HOME/clones")
+  [[ $p == "$c"/*/* ]] && { p=${p#"$c"/}; echo "${p%%/*}"; return; }
+  basename "$p"
+}
 KARGS=() KERNELS=() KERNELS_READ=0
 is_king() { # pid: is pid a vere king? Sets KARGS to its argv.
   local f k
@@ -108,7 +114,7 @@ pid_serves() { # pid pier: is pid a vere king running this pier?
 }
 king_pid() { # pier -> pid of the vere king serving it, or nothing (status 0 either way)
   local pier f pid d
-  pier=$(realpath -m "$1"); f=$(pidfile "$(basename "$pier")")
+  pier=$(realpath -m "$1"); f=$(pidfile "$(pid_name "$pier")")
   if [[ -f $f ]]; then
     pid=$(<"$f")
     if [[ $pid =~ ^[0-9]+$ ]] && pid_serves "$pid" "$pier"; then echo "$pid"; return; fi
@@ -141,9 +147,11 @@ start_ship() { # set ship [boot]
   mkdir -p "$FLEET_HOME/run" "$(dirname "$pier")"
   # 9>&- so the tmux server does not inherit (and hold forever) the set lock
   # "=" asks tmux for this exact session, not one whose name starts with it
-  tmux has-session -t "=$FLEET_SESSION" 2>/dev/null || tmux new-session -d -s "$FLEET_SESSION" -n home 9>&-
+  tmux has-session -t "=$FLEET_SESSION" 2>/dev/null || tmux new-session -d -s "$FLEET_SESSION" -n home 8>&- 9>&-
+  rm -f "$(pidfile "$ship")"   # so wait_ready never reads a dead pid from an earlier run
+  # no nice: a niced serf loses to any desktop build and slows every test
   tmux new-window -d -t "=$FLEET_SESSION:" -n "$ship" -c "$(dirname "$pier")" \
-    "echo \$\$ > $(printf %q "$(pidfile "$ship")"); exec nice -n 10 $cmd" 9>&-
+    "echo \$\$ > $(printf %q "$(pidfile "$ship")"); exec $cmd" 8>&- 9>&-
   say "started ~$ship on port $port"
 }
 stop_pier() { # pier; SIGTERM and wait, never SIGKILL
@@ -151,43 +159,60 @@ stop_pier() { # pier; SIGTERM and wait, never SIGKILL
   pid=$(king_pid "$1"); [[ -n $pid ]] || return 0
   kill -TERM "$pid"
   for ((i = 0; i < STOP_WAIT; i++)); do
-    kill -0 "$pid" 2>/dev/null || { rm -f "$(pidfile "$(basename "$1")")"; return 0; }
+    kill -0 "$pid" 2>/dev/null || { rm -f "$(pidfile "$(pid_name "$1")")"; return 0; }
     sleep 1
   done
   die "$1 (pid $pid) did not stop within ${STOP_WAIT}s; left it running"
 }
+# vere 4.6's king segfaults (king.c u3_king_commence, after "newt: write
+# failed broken pipe") when a conn.sock client hangs up before the answer.
+# A busy ship can take minutes to compile a thread, so wait long.
+KHAN_WAIT=${FLEET_KHAN_WAIT:-300}
 khan() { # vere pier hoon -> the thread's result, as vere prints it
   local h=${3//\\/\\\\}
   h=${h//\'/\\\'}
   printf '%s\n' "[0 %fyrd [%base %khan-eval %noun [%ted-eval '$h']]]" |
     "$1" eval --jam -n 2>/dev/null |
-    socat -T 20 -,ignoreeof UNIX-CONNECT:"$2/.urb/conn.sock" 2>/dev/null |
+    socat -T "$KHAN_WAIT" -,ignoreeof UNIX-CONNECT:"$2/.urb/conn.sock" 2>/dev/null |
     "$1" eval --cue -n 2>/dev/null | tail -1
 }
+# Readiness is asked over HTTP, never over conn.sock: eyre's /~/host costs
+# the ship nothing, and a curl that gives up cannot crash the king.
+probe_http() { # port ship
+  [[ $(curl -s -m 5 "http://127.0.0.1:$1/~/host" 2>/dev/null) == "~$2" ]]
+}
 probe_ship() { # set ship
-  local pier vere
-  pier=$(ship_pier "$1" "$2"); vere=$(kernel_field "$(set_kernel "$1")" 2)
-  [[ -S $pier/.urb/conn.sock ]] || return 1
-  khan "$vere" "$pier" '=/  m  (strand ,vase)  ;<  =bowl  bind:m  get-bowl  (pure:m !>(=(our.bowl ~'"$2"')))' | grep -q 'noun 0\]'
+  [[ -S $(ship_pier "$1" "$2")/.urb/conn.sock ]] && probe_http "$(ship_port "$1" "$2")" "$2"
+}
+await() { # pier pid-name ship probe...: run probe until it passes; fail fast once the king is gone
+  local pier=$1 f ship=$3 t0=$SECONDS pid
+  f=$(pidfile "$2"); shift 3
+  while ((SECONDS - t0 < READY_WAIT)); do
+    "$@" && return 0
+    pid=$(cat "$f" 2>/dev/null || true)
+    if ! { [[ $pid =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; } && ((SECONDS - t0 >= 5)) &&
+       [[ -z $(king_pid "$pier") ]]; then
+      die "~$ship stopped before it answered (vere crash? its tmux window is gone)"
+    fi
+    sleep 1
+  done
+  die "~$ship did not answer within ${READY_WAIT}s"
 }
 wait_ready() { # set ship
-  local i
-  for ((i = 0; i < READY_WAIT; i += 2)); do probe_ship "$1" "$2" && return 0; sleep 2; done
-  die "~$2 did not answer within ${READY_WAIT}s"
+  await "$(ship_pier "$1" "$2")" "$2" "$2" probe_ship "$1" "$2"
 }
 set_running() { local s; for s in $(set_ships "$1"); do [[ -n $(king_pid "$(ship_pier "$1" "$s")") ]] && return 0; done; return 1; }
 up_set() { local s; for s in $(set_ships "$1"); do start_ship "$1" "$s"; done; for s in $(set_ships "$1"); do wait_ready "$1" "$s"; done; }
-down_set() { # set; asks before stopping a ship fleet did not start
-  local s p pid f
-  for s in $(set_ships "$1"); do
-    p=$(ship_pier "$1" "$s"); pid=$(king_pid "$p"); f=$(pidfile "$s")
-    [[ -n $pid ]] || continue
-    if [[ ! -f $f || $(<"$f") != "$pid" ]]; then
-      confirm "~$s at $p (pid $pid) was not started by fleet. Stop it?" || die "left ~$s running"
-    fi
-    stop_pier "$p"
-  done
+down_ship() { # set ship; asks before stopping a ship fleet did not start
+  local s=$2 p pid f
+  p=$(ship_pier "$1" "$s"); pid=$(king_pid "$p"); f=$(pidfile "$s")
+  [[ -n $pid ]] || return 0
+  if [[ ! -f $f || $(<"$f") != "$pid" ]]; then
+    confirm "~$s at $p (pid $pid) was not started by fleet. Stop it?" || die "left ~$s running"
+  fi
+  stop_pier "$p"
 }
+down_set() { local s; for s in $(set_ships "$1"); do down_ship "$1" "$s"; done; }
 cmd_up() { need_set "$1"; take_lock "$1"; up_set "$1"; say "set $1 is up"; }
 cmd_down() { need_set "$1"; take_lock "$1"; check_claim "$1"; down_set "$1"; say "set $1 is down"; }
 
@@ -217,6 +242,7 @@ write_snap() { # set name; the set must be stopped
   tar --exclude='*.sock' --exclude='.vere.lock' -cf - "${args[@]}" | zstd -q -T0 "-$(( FAST ? 1 : 3 ))" -f -o "$tmp" ||
     { rm -f "$tmp"; die "snapshot of set $1 failed"; }
   zstd -qt "$tmp" || { rm -f "$tmp"; die "snapshot of set $1 failed its check"; }
+  rm -rf "$(snap_dir "$1" "$2")"   # unpacked copies of the old snapshot of this name
   mv "$tmp" "$out"
   say "snapshot $out ($(du -h "$out" | cut -f1))"
 }
@@ -246,8 +272,12 @@ restore_snap() { # set name; the set must be stopped; prints the trash dir
   done
   echo "$trash"
 }
-cmd_snap() { # set [name]
+cmd_snap() { # set [name] | ~ship [name]
   local name=${2:-$(date +%Y%m%d-%H%M%S)} was=0
+  # ~ship, or a bare name that is a ship but not a set: snapshot one pier
+  if [[ $1 == \~* || -z $(set_line "$1") ]] && [[ -n $(ship_set "${1#\~}") ]]; then
+    snap_ship "${1#\~}" "$name"; return
+  fi
   need_set "$1"; take_lock "$1"; check_claim "$1"; check_disk
   set_running "$1" && was=1
   down_set "$1"
@@ -271,6 +301,130 @@ cmd_reset() { # set [name]
     die "set $1 did not come back up; its old piers are back in place"
   fi
 }
+
+# --- ship snapshots and clones ---
+# A ship snapshot is an unpacked pier at snaps/<set>/<name>.d/<ship>, ready
+# to cp. Clones are throwaway copies of one, each at clones/<id>/<ship>,
+# run in tmux session fleet-<id>.
+CLONE_PORT=${FLEET_CLONE_PORT:-8200}
+ship_set() { conf sets.conf | awk -v s="$1" '{for (i=4; i<=NF; i++) if ($i==s) {print $1; exit}}'; }
+snap_dir() { echo "$FLEET_HOME/snaps/$1/$2.d"; }
+copy_pier() { # pier dest: cp -a (a reflink where the filesystem has them), minus sockets and lock
+  local tmp=$2.part.$$
+  rm -rf "$tmp"; mkdir -p "$(dirname "$2")"
+  cp -a --reflink=auto "$1" "$tmp" || { rm -rf "$tmp"; die "copy of $1 failed"; }
+  find "$tmp" -maxdepth 3 \( -type s -o -name .vere.lock \) -delete
+  rm -rf "$2"; mv "$tmp" "$2"
+}
+snap_ship() { # ship name: copy one ship's pier, stopping it for the copy
+  local ship=$1 set was=0 pier t0=$SECONDS
+  set=$(ship_set "$ship"); pier=$(ship_pier "$set" "$ship")
+  take_lock "$set"; check_claim "$set"; check_disk; check_protected "$pier"; need_pier "$pier"
+  [[ -n $(king_pid "$pier") ]] && was=1
+  down_ship "$set" "$ship"
+  (( FAST )) || compact "$(kernel_field "$(set_kernel "$set")" 2)" "$pier" chop meld
+  copy_pier "$pier" "$(snap_dir "$set" "$2")/$ship"
+  say "snapshot $(snap_dir "$set" "$2")/$ship ($(du -sh "$pier" | cut -f1), $((SECONDS - t0)) s)"
+  if (( was )); then start_ship "$set" "$ship"; wait_ready "$set" "$ship"; fi
+  return 0
+}
+snap_pier() { # set ship name -> an unpacked pier of that snapshot, unpacking a set snapshot once
+  local d tar
+  d=$(snap_dir "$1" "$3"); [[ -d $d/$2 ]] && { echo "$d/$2"; return; }
+  tar=$(snap_path "$1" "$3"); [[ -f $tar ]] || die "no snapshot '$3' of ~$2 (fleet snap ~$2 $3)"
+  mkdir -p "$d/.part.$$"
+  zstd -dcq "$tar" | tar -xf - -C "$d/.part.$$" "$2" || { rm -rf "$d/.part.$$"; die "could not extract ~$2 from $tar"; }
+  rm -rf "$d/$2"; mv "$d/.part.$$/$2" "$d/$2"; rmdir "$d/.part.$$"
+  echo "$d/$2"
+}
+clone_meta() { # id key
+  sed -n "s/^$2=//p" "$FLEET_HOME/clones/$1/meta" 2>/dev/null
+}
+clone_ids() { local d; for d in "$FLEET_HOME"/clones/*/meta; do [[ -f $d ]] && basename "$(dirname "$d")"; done; return 0; }
+port_taken() { # port: bound, a set's, or a clone's
+  local s set
+  ss -ltnH "sport = :$1" 2>/dev/null | grep -q . && return 0
+  grep -qx "port=$1" "$FLEET_HOME"/clones/*/meta 2>/dev/null && return 0
+  for set in $(conf sets.conf | awk '{print $1}'); do
+    for s in $(set_ships "$set"); do [[ $(ship_port "$set" "$s") == "$1" ]] && return 0; done
+  done
+  return 1
+}
+start_clone() { # id
+  local id=$1 d ship port ames vere loom inner
+  d=$FLEET_HOME/clones/$id; ship=$(clone_meta "$id" ship); port=$(clone_meta "$id" port); ames=$(clone_meta "$id" ames)
+  vere=$(clone_meta "$id" vere); loom=$(clone_meta "$id" loom)
+  # Own network namespace: a fake ship sends ames to 127.0.0.1:31337+galaxy,
+  # so a clone on the host loopback would reach the live ships it was
+  # linked to, under their peer's identity. In here it reaches nothing.
+  # HTTP comes out through a unix socket in the clone's directory.
+  inner=$(printf 'ip link set lo up && { socat UNIX-LISTEN:%q,fork,unlink-early TCP:127.0.0.1:%q & echo $! > %q; } && exec %q %q --http-port %q -p %q --loom %q' \
+    "$d/http.sock" "$port" "$d/bridge.pid" "$vere" "$ship" "$port" "$ames" "$loom")
+  rm -f "$(pidfile "$id")"; mkdir -p "$FLEET_HOME/run"
+  tmux new-session -d -s "fleet-$id" -n "$ship" -c "$d" \
+    "echo \$\$ > $(printf %q "$(pidfile "$id")"); exec unshare -rn bash -c $(printf %q "$inner")" 8>&- 9>&-
+  tmux new-window -d -t "=fleet-$id:" -n http \
+    "exec socat TCP-LISTEN:$port,bind=127.0.0.1,fork,reuseaddr UNIX-CONNECT:$(printf %q "$d/http.sock")" 8>&- 9>&-
+}
+cmd_clone() { # ship n [snap]
+  local ship=${1#\~} n=${2:-} snap=${3:-} set src k id port=$CLONE_PORT ids=() pids=() t0=$SECONDS t1 i vere loom
+  [[ -n $ship && $n =~ ^[1-9][0-9]*$ ]] || die "usage: fleet clone SHIP N [SNAP]"
+  set=$(ship_set "$ship"); [[ -n $set ]] || die "no set in sets.conf has ~$ship"
+  check_disk
+  vere=$(kernel_field "$(set_kernel "$set")" 2); loom=$(kernel_field "$(set_kernel "$set")" 4)
+  if [[ -n $snap ]]; then src=$(snap_pier "$set" "$ship" "$snap") || exit 1
+  else
+    take_lock "$set"; src=$(ship_pier "$set" "$ship"); need_pier "$src"
+    [[ -z $(king_pid "$src") ]] || die "~$ship is running; stop it, or snapshot it with fleet snap ~$ship NAME and clone that"
+  fi
+  check_protected "$src"
+  mkdir -p "$FLEET_HOME/clones" "$FLEET_HOME/locks"
+  exec 8>"$FLEET_HOME/locks/clones"; flock -w 120 8 || die "another fleet clone or drop is running"
+  k=1
+  for ((i = 0; i < n; i++)); do
+    while [[ -e $FLEET_HOME/clones/$ship-$k ]]; do k=$((k + 1)); done
+    while port_taken "$port"; do port=$((port + 1)); done
+    id=$ship-$k; mkdir -p "$FLEET_HOME/clones/$id"
+    printf 'ship=%s\nset=%s\nsrc=%s\nport=%s\names=%s\nvere=%s\nloom=%s\nwho=%s\n' \
+      "$ship" "$set" "$src" "$port" "$((port + 30000))" "$vere" "$loom" "$WHO" > "$FLEET_HOME/clones/$id/meta"
+    ids+=("$id"); port=$((port + 1))
+    copy_pier "$src" "$FLEET_HOME/clones/$id/$ship" & pids+=($!)
+  done
+  k=0; for i in "${pids[@]}"; do wait "$i" || k=1; done
+  (( k == 0 )) || { exec 8>&-; FORCE=1 cmd_drop "${ids[@]}"; die "a copy of $src failed; dropped the new clones"; }
+  t1=$SECONDS; say "copied ~$ship to ${#ids[@]} clones in $((t1 - t0)) s"
+  for id in "${ids[@]}"; do start_clone "$id"; done
+  exec 8>&-
+  for id in "${ids[@]}"; do
+    ( await "$FLEET_HOME/clones/$id/$ship" "$id" "$ship" probe_http "$(clone_meta "$id" port)" "$ship" ) ||
+      die "clone $id did not come up; fleet drop $id removes it"
+  done
+  say "${#ids[@]} clones of ~$ship ready $((SECONDS - t1)) s after the copy"
+  for id in "${ids[@]}"; do echo "$id $(clone_meta "$id" port)"; done
+}
+cmd_drop() { # id... | ship | all: stop a clone, close its session, delete it
+  local a id ids=() who d
+  for a in "$@"; do
+    a=${a#\~}
+    if [[ $a == all ]]; then mapfile -t -O "${#ids[@]}" ids < <(clone_ids)
+    elif [[ -f $FLEET_HOME/clones/$a/meta ]]; then ids+=("$a")
+    else
+      for id in $(clone_ids); do [[ $(clone_meta "$id" ship) == "$a" ]] && ids+=("$id"); done
+    fi
+  done
+  (($#)) || die "usage: fleet drop ID...|SHIP|all"
+  ((${#ids[@]})) || say "no clone matches $*"
+  for id in "${ids[@]}"; do
+    d=$FLEET_HOME/clones/$id; who=$(clone_meta "$id" who)
+    [[ $who == "$WHO" || $FORCE == 1 ]] || { say "skipped $id: it is '$who's (use --as $who, or --force)"; continue; }
+    stop_pier "$d/$(clone_meta "$id" ship)"
+    tmux kill-session -t "=fleet-$id" 2>/dev/null || true
+    [[ -f $d/bridge.pid ]] && kill "$(<"$d/bridge.pid")" 2>/dev/null || true
+    rm -rf "$d" "$(pidfile "$id")"
+    say "dropped $id"
+  done
+}
+
 cmd_chop() { # set|all
   local s was=0
   if [[ $1 == all ]]; then
@@ -397,6 +551,14 @@ cmd_ls() {
     claim=$(cat "$FLEET_HOME/claims/$set" 2>/dev/null || true)
     printf '%-12s %-10s %-6s %-8s %s%s\n' "$set" "$(set_kernel "$set")" "$(set_port "$set")" "$du" "$ships" "${claim:+($claim)}"
   done
+  [[ -n $(clone_ids) ]] || return 0
+  printf '\n%-12s %-10s %-6s %-8s %s\n' CLONE SHIP PORT STATE "SOURCE (OWNER)"
+  for s in $(clone_ids); do
+    p=$FLEET_HOME/clones/$s/$(clone_meta "$s" ship)
+    [[ -n $(king_pid "$p") ]] && st=up || st=down
+    claim=$(clone_meta "$s" who)
+    printf '%-12s %-10s %-6s %-8s %s%s\n' "$s" "~$(clone_meta "$s" ship)" "$(clone_meta "$s" port)" "$st" "$(clone_meta "$s" src)" "${claim:+ ($claim)}"
+  done
 }
 
 # --- main ---
@@ -407,6 +569,11 @@ usage: fleet [--as WHO] [--force] [--fast] COMMAND
   up SET | down SET       start or stop every ship in a set
   golden SET              boot from the kernel's pill, link, snapshot as golden
   snap SET [NAME]         snapshot the whole set (--fast: no chop or meld, zstd -1)
+  snap ~SHIP [NAME]       copy one ship's pier, unpacked, for clone (--fast: no chop or meld)
+  clone SHIP N [SNAP]     N throwaway copies of a ship snapshot (or of the stopped
+                          pier), each on its own port, network-isolated, in tmux
+                          session fleet-<id>; prints "id port" per clone
+  drop ID...|SHIP|all     stop and delete clones
   reset SET [NAME]        restore a snapshot (default golden) and start
   chop SET|all            compact event logs and snapshots
   claim SET WHO | release SET
