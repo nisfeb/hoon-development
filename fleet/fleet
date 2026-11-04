@@ -13,6 +13,15 @@ MIN_FREE_GB=${FLEET_MIN_FREE_GB:-10}
 WHO=${FLEET_WHO:-}
 FORCE=0
 FAST=0
+# A test run marks what it starts (LATTICE_TEST_OWNER, LATTICE_TEST_TAG)
+# so its sweep can kill what it left behind. Ships and tmux outlive any
+# run, so they must not carry the marks: drop them before starting either.
+unset LATTICE_TEST_OWNER LATTICE_TEST_TAG
+# No core dumps from ships (FLEET_CORES=1 keeps them): a serf's core is its
+# whole loom, and a few of them filled / on this box and took the fleet down.
+# tmux starts windows from its server, so the ulimit goes in each command.
+NOCORE='ulimit -c 0; '
+[[ ${FLEET_CORES:-0} == 1 ]] && NOCORE=''
 
 die() { echo "fleet: $*" >&2; exit 1; }
 say() { echo "fleet: $*" >&2; }
@@ -151,7 +160,7 @@ start_ship() { # set ship [boot]
   rm -f "$(pidfile "$ship")"   # so wait_ready never reads a dead pid from an earlier run
   # no nice: a niced serf loses to any desktop build and slows every test
   tmux new-window -d -t "=$FLEET_SESSION:" -n "$ship" -c "$(dirname "$pier")" \
-    "echo \$\$ > $(printf %q "$(pidfile "$ship")"); exec $cmd" 8>&- 9>&-
+    "${NOCORE}echo \$\$ > $(printf %q "$(pidfile "$ship")"); exec $cmd" 8>&- 9>&-
   say "started ~$ship on port $port"
 }
 stop_pier() { # pier; SIGTERM and wait, never SIGKILL
@@ -362,7 +371,7 @@ start_clone() { # id
     "$d/http.sock" "$port" "$d/bridge.pid" "$vere" "$ship" "$port" "$ames" "$loom")
   rm -f "$(pidfile "$id")"; mkdir -p "$FLEET_HOME/run"
   tmux new-session -d -s "fleet-$id" -n "$ship" -c "$d" \
-    "echo \$\$ > $(printf %q "$(pidfile "$id")"); exec unshare -rn bash -c $(printf %q "$inner")" 8>&- 9>&-
+    "${NOCORE}echo \$\$ > $(printf %q "$(pidfile "$id")"); exec unshare -rn bash -c $(printf %q "$inner")" 8>&- 9>&-
   tmux new-window -d -t "=fleet-$id:" -n http \
     "exec socat TCP-LISTEN:$port,bind=127.0.0.1,fork,reuseaddr UNIX-CONNECT:$(printf %q "$d/http.sock")" 8>&- 9>&-
 }
