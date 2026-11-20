@@ -16,18 +16,9 @@
 
 ## Files under /code that do not compile
 
-At the pinned commit grubbery reports `grubbery: 4 files under /code did not compile` when it installs. They are:
+At the pinned commit (817909022ab9, nisfeb/grubbery dist/single-release, the kernel ~ricsul-bilwyt serves since 2026-11-18) every file under /code compiles: grubbery reports no failures, so `grubbery.ref`'s third field is 0. The earlier pin (eed73a6, October 2026) had four, all from its calendar and urb-wallet marks. That kernel predates the move of the shell from `/apps/shell.shell` to `/apps/shell`, so a set built from it tests a layout no current ship has.
 
-| file | why |
-| --- | --- |
-| `/code/mar/calendar.hoon` | imports `/lib/calendar.hoon`, which the release does not ship |
-| `/code/mar/calendar-cache.hoon` | the same missing `/lib/calendar.hoon` |
-| `/code/lib/unv.hoon` | `-find.^fief`: uses the `fief` type, which this kernel's zuse does not have |
-| `/code/mar/urb-wallet.hoon` | depends on `/lib/unv.hoon` |
-
-They do not matter for the platform: no file in the namespace has a `calendar`, `calendar-cache` or `urb-wallet` mark, and nothing else imports `unv`. They only matter to someone who adds a calendar or an urb wallet. A file with one of those marks would be a boom (unreadable), and reading it with `u file` would crash spider like any missed scry.
-
-build.sh copies the ship's terminal into `~/fleet/run/pex.build.log` and fails if the last compile report there has any other count than the third field of `grubbery.ref` (no report counts as 0). When a new pin changes the count, check the files in the explorer (`/grubbery/ball/code/<dir>?list=1` lists each `.hoon` file's build status; `?info=1` on the file gives the trace) and update `grubbery.ref` and this table.
+build.sh copies the ship's terminal into `~/fleet/run/pex.build.log` and fails if the last compile report there has any other count than the third field of `grubbery.ref` (no report counts as 0). When a new pin changes the count, check the files (`/grubbery/api/peek/code/<dir>/` lists a directory, and the compile report in the build log names each file) and update `grubbery.ref` and this table.
 
 ## Known risk: vere 4.6 segfaults
 

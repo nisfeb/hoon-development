@@ -1,8 +1,6 @@
-nisfeb/grubbery eed73a6bfb8c 4
+nisfeb/grubbery 817909022ab9 0
 # repo, commit, and how many files under /code grubbery reports as not
-# compiled at this pin (build.sh fails on any other count). The four,
-# none used by the platform (see README.md):
-#   /code/mar/calendar.hoon        missing import /lib/calendar.hoon
-#   /code/mar/calendar-cache.hoon  missing import /lib/calendar.hoon
-#   /code/lib/unv.hoon             -find.^fief (no fief in this kernel)
-#   /code/mar/urb-wallet.hoon      depends on /lib/unv.hoon
+# compiled at this pin (build.sh fails on any other count). At
+# 817909022ab9 (dist/single-release with the /g1 peer-wire fix, the
+# kernel ~ricsul-bilwyt serves since 2026-11-18) none fail. The shell
+# lives at /apps/shell here, not /apps/shell.shell.
