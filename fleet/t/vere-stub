@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # vere-stub: stands in for vere in unit.sh. "Boots" a pier that does
-# nothing, logs maintenance ops, and exits on SIGTERM unless
-# STUB_IGNORE_TERM is set.
+# nothing, logs maintenance ops, and exits as vere does when C-d reaches
+# its dojo: on end of input at a terminal, unless STUB_IGNORE_EOF is set.
+# Off a terminal (a ship fleet did not start) it runs until killed.
 case ${1:-} in
   roll|chop|meld) echo "$1" >> "$2/.stub-ops"; exit 0 ;;
 esac
@@ -14,5 +15,9 @@ while (($#)); do
   esac
 done
 mkdir -p "$pier/.urb"; echo booted >> "$pier/.stub-ops"
-if [[ -n ${STUB_IGNORE_TERM:-} ]]; then trap '' TERM; else trap 'exit 0' TERM; fi
+if [[ -t 0 && -z ${STUB_IGNORE_EOF:-} ]]; then
+  # read returns >128 on its timeout and 1 on end of input (C-d)
+  while read -r -t 0.2 _ || (($? > 128)); do :; done
+  exit 0
+fi
 while :; do sleep 0.2; done
