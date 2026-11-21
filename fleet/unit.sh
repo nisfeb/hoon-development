@@ -100,26 +100,25 @@ sleep 0.5
 ok "foreign king found" '[[ -n $(king_pid "$T/elsewhere/ccc") ]]'
 fails "foreign ship, answer n" 'echo n | down_set solo'
 ok "still running after n" '[[ -n $(king_pid "$T/elsewhere/ccc") ]]'
-ok "foreign ship, answer y" 'echo y | down_set solo && [[ -z $(king_pid "$T/elsewhere/ccc") ]]'
-# a ship that ignores SIGTERM is left running and the stop fails
-( cd "$T/elsewhere" && STUB_IGNORE_TERM=1 exec "$here/t/vere-stub" ccc ) &
-stubborn=$!
-sleep 0.5
-fails "stubborn ship" 'echo y | down_set solo'
-ok "stubborn ship left running" 'kill -0 $stubborn'
-{ kill -9 "$stubborn"; wait "$stubborn"; } 2>/dev/null || true   # test cleanup only; fleet never does this
+# answered y, a ship fleet did not start has no dojo window of fleet's to
+# send C-d to, and fleet never signals a ship: the stop fails, it runs on
+fails "foreign ship, answer y" 'echo y | down_set solo'
+ok "foreign ship left running" '[[ -n $(king_pid "$T/elsewhere/ccc") ]]'
+pkill -9 -f "vere-stub ccc" 2>/dev/null || true   # test cleanup only; fleet never does this
 # a kernel binary need not be named vere: by name urbit*, or by being a
 # kernels.conf vere under another name (here a relative link)
 mkdir -p "$T/bin"; ln -s "$here/t/vere-stub" "$T/bin/urbit"; ln -s "$here/t/vere-stub" "$T/bin/kern"
 ( cd "$T/elsewhere" && exec "$T/bin/urbit" ccc ) & u=$!
 sleep 0.5
 ok "king named urbit found" '[[ $(king_pid "$T/elsewhere/ccc") == $u ]]'
-ok "down stops a king named urbit" 'echo y | fl down solo && [[ -z $(king_pid "$T/elsewhere/ccc") ]]'
+fails "down will not signal a king named urbit" 'echo y | fl down solo'
+ok "it runs on" '[[ $(king_pid "$T/elsewhere/ccc") == $u ]]'
 kill "$u" 2>/dev/null || true; wait "$u" 2>/dev/null || true
 ( cd "$T/elsewhere" && exec ../bin/kern ccc ) & u=$!
 sleep 0.5
 ok "king run through a link to a kernels.conf vere found" '[[ $(king_pid "$T/elsewhere/ccc") == $u ]]'
-ok "down stops it" 'echo y | fl down solo && [[ -z $(king_pid "$T/elsewhere/ccc") ]]'
+fails "down will not signal it either" 'echo y | fl down solo'
+ok "it runs on too" '[[ $(king_pid "$T/elsewhere/ccc") == $u ]]'
 kill "$u" 2>/dev/null || true; wait "$u" 2>/dev/null || true
 
 # a pidfile must be verified against the pier, not just a live "vere" process
