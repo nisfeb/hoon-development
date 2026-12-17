@@ -12,7 +12,7 @@ R=$T/root
 mkdir -p "$FLEET_CONF" "$FLEET_HOME/run" "$FLEET_HOME/piers/wes" "$FLEET_HOME/archive" "$NP_SOFTWARE/sev/.urb" "$R"
 : > "$FLEET_HOME/archive/software_per.tar.zst"
 echo "stock /bin/true - 32" > "$FLEET_CONF/kernels.conf"
-echo "ricsul-bilwyt-dozzod-nisfeb" > "$FLEET_CONF/protected"
+echo "sampel-palnet-dozzod-zod" > "$FLEET_CONF/protected"
 printf '# retired\nbud\n' > "$FLEET_CONF/retired"
 git -C "$FLEET_CONF" init -q -b unitbranch; git -C "$FLEET_CONF" config user.name unit; git -C "$FLEET_CONF" config user.email unit@example.com
 # a set that once held ~sut, since removed: its name is used for good
@@ -280,6 +280,11 @@ ok "sed replacement escapes # & \\ /" '[[ $(printf x | sed "s#x#$(sed_esc "a#b&c
 mkdir -p "$T/nogit"; cp "$FLEET_CONF"/{kernels.conf,protected,retired,sets.conf} "$T/nogit/"
 fails "a FLEET_CONF outside git" 'FLEET_CONF=$T/nogit run ng --root "$R"'
 ok "says so" 'FLEET_CONF=$T/nogit run ng --root "$R"; grep -q "not in a git repo" "$T/out"'
+mkdir -p "$T/ignored"; cp "$FLEET_CONF"/{kernels.conf,protected,retired,sets.conf} "$T/ignored/"
+git -C "$T/ignored" init -q -b main; git -C "$T/ignored" config user.name unit; git -C "$T/ignored" config user.email unit@example.com
+printf 'sets.conf\n' > "$T/ignored/.gitignore"
+git -C "$T/ignored" add .gitignore kernels.conf protected retired; git -C "$T/ignored" commit -qm init
+ok "an untracked/gitignored sets.conf leaves the line uncommitted" 'FLEET_CONF=$T/ignored run ig --root "$R" && grep -q "^ig " "$T/ignored/sets.conf" && grep -q "left uncommitted" "$T/out"'
 printf '#!/bin/sh\nexec sleep 20\n' > "$T/slow-u"; chmod +x "$T/slow-u"
 ok "uq gives up after its timeout" 's0=$(date +%s); U=$T/slow-u NP_UQ_TIMEOUT=1 real_uq x; (( $(date +%s) - s0 < 5 ))'
 

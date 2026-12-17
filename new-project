@@ -66,6 +66,7 @@ check_name() { # refuse a bad name, an existing project or set
   if ((commit_set)); then
     git -C "$FLEET_CONF" rev-parse --is-inside-work-tree >/dev/null 2>&1 ||
       die "FLEET_CONF ($FLEET_CONF) is not in a git repo, so the sets.conf line cannot be committed (use --no-commit-set)"
+    git -C "$FLEET_CONF" ls-files --error-unmatch sets.conf >/dev/null 2>&1 || commit_set=0
   fi
 }
 branch() { git -C "$FLEET_CONF" branch --show-current 2>/dev/null || true; }
@@ -78,7 +79,7 @@ used_names() { # -> every ship name this machine has used, one per line
     # every set's ships, now and in sets.conf's history, and their path= ships
     { conf sets.conf; git -C "$FLEET_CONF" log -p --format= -- sets.conf 2>/dev/null | sed -n 's/^[-+]//p' | sed -e 's/#.*//'; } |
       awk 'NF >= 4 && $3 ~ /^[0-9]+$/ {for (i = 4; i <= NF; i++) print $i}' | sed 's/^path=//; s/:.*//'
-    conf protected | sed 's#.*/##'
+    [[ ! -f $FLEET_CONF/protected ]] || conf protected | sed 's#.*/##'
     [[ ! -f $FLEET_CONF/retired ]] || conf retired | tr -s ' \t' '\n'
     # piers on disk, fleet's run files and archives
     find "$FLEET_HOME" "$SOFTWARE" -maxdepth 5 -name .urb -type d 2>/dev/null | xargs -r -n1 dirname | xargs -r -n1 basename

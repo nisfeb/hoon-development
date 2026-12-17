@@ -17,7 +17,10 @@ FAST=0
 die() { echo "fleet: $*" >&2; exit 1; }
 say() { echo "fleet: $*" >&2; }
 
-conf() { sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$FLEET_CONF/$1"; }
+conf() {
+  [[ -f $FLEET_CONF/$1 ]] || die "missing $FLEET_CONF/$1 (copy $FLEET_CONF/$1.example)"
+  sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$FLEET_CONF/$1"
+}
 set_line() { conf sets.conf | awk -v n="$1" '$1==n' | head -1; }
 need_set() { [[ -n $(set_line "$1") ]] || die "no set '$1' in sets.conf"; }
 set_kernel() { set_line "$1" | awk '{print $2}'; }
@@ -63,6 +66,7 @@ check_disk() {
   (( g >= MIN_FREE_GB )) || die "only ${g} GB free under $FLEET_HOME, need $MIN_FREE_GB"
 }
 check_protected() { # pier
+  [[ -f $FLEET_CONF/protected ]] || return 0
   local pier ship l hit
   pier=$(realpath -m "$1"); ship=$(basename "$pier")
   while read -r l; do

@@ -25,11 +25,11 @@ pair  stub  9100  aaa bbb
 solo  stub  9200  ccc  path=ccc:$T/elsewhere/ccc
 bare  stub  9300  ddd  path=ddd:$T/bare/ddd
 EOT
-printf 'ricsul-bilwyt-dozzod-nisfeb\n%s\n' "$T/precious" > "$FLEET_CONF/protected"
+printf 'sampel-palnet-dozzod-zod\n%s\n' "$T/precious" > "$FLEET_CONF/protected"
 
 source "$here/fleet"
-# the stub has no conn.sock: a ship is ready once its pier exists
-probe_ship() { [[ -d $(ship_pier "$1" "$2")/.urb ]]; }
+# the stub has no conn.sock: a ship is ready once its pier exists and its stub king is exec'd
+probe_ship() { [[ -d $(ship_pier "$1" "$2")/.urb && -n $(king_pid "$(ship_pier "$1" "$2")") ]]; }
 
 pass=0 fail=0
 ok() { if ( eval "$2" ) >/dev/null 2>&1; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL: $1" >&2; fi; }
@@ -38,7 +38,7 @@ fails() { if ( eval "$2" ) >/dev/null 2>&1; then fail=$((fail+1)); echo "FAIL (s
 # FL_PRE is bash run after sourcing, to stub out functions.
 fl() {
   FLEET_BIN=$here/fleet bash -c 'source "$FLEET_BIN"
-    probe_ship() { [[ -d $(ship_pier "$1" "$2")/.urb ]]; }
+    probe_ship() { [[ -d $(ship_pier "$1" "$2")/.urb && -n $(king_pid "$(ship_pier "$1" "$2")") ]]; }
     link_set() { echo linked > "$FLEET_HOME/linked"; }   # the real one needs ships
     eval "${FL_PRE:-}"
     main "$@"' fl "$@"
@@ -71,7 +71,7 @@ wait
 ok "lock free again" 'take_lock pair'
 fails "disk guard" 'MIN_FREE_GB=999999; check_disk'
 ok "disk ok" 'check_disk'
-fails "protected by ship name" 'check_protected "$T/x/ricsul-bilwyt-dozzod-nisfeb"'
+fails "protected by ship name" 'check_protected "$T/x/sampel-palnet-dozzod-zod"'
 fails "protected by path" 'check_protected "$T/precious"'
 ok "unprotected pier" 'check_protected "$T/x/zzz"'
 ok "confirm y" 'echo y | confirm "go?"'
@@ -219,12 +219,12 @@ fails "adopt twice without --force" 'fl adopt "$T/elsewhere/ccc" solo'
 ok "forced re-adopt" 'fl --force adopt "$T/elsewhere/ccc" solo'
 mkdir -p "$T/other/ccc"
 fails "adopt a pier the set does not point at" 'fl adopt "$T/other/ccc" solo'
-mkdir -p "$T/x/ricsul-bilwyt-dozzod-nisfeb"
+mkdir -p "$T/x/sampel-palnet-dozzod-zod"
 mkdir -p "$T/loose/eee/.urb"
 ok "adopt of a pier in no set says how to add it" '! out=$(fl adopt "$T/loose/eee" solo 2>&1) && [[ $out == *"add path=eee:$T/loose/eee to its line"* ]]'
 mkdir -p "$T/bare/ddd"
 ok "adopt refuses a directory that is not a pier" '! out=$(fl adopt "$T/bare/ddd" bare 2>&1) && [[ $out == *"not a pier"* ]] && [[ ! -e $(snap_path bare golden) ]]'
-fails "adopt protected" 'fl adopt "$T/x/ricsul-bilwyt-dozzod-nisfeb" solo'
+fails "adopt protected" 'fl adopt "$T/x/sampel-palnet-dozzod-zod" solo'
 mkdir -p "$T/old/zzz/.urb"; echo bye > "$T/old/zzz/marker"
 ok "archive answered n" 'echo n | fl archive "$T/old/zzz"'
 ok "n kept the pier" '[[ -d $T/old/zzz && -f $(archive_path "$T/old/zzz") ]]'

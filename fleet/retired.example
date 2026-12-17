@@ -1,0 +1,4 @@
+# Ship names (no ~) retired on this machine.
+# Copy to retired. new-project skips every name listed here because a rebuilt
+# fake ship reusing an old name loses ames pokes to peers that remember it.
+# Add a ship name here whenever a fake pier is deleted for good.

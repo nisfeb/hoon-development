@@ -96,7 +96,7 @@ ok "refusal is printed as text" '[[ $(u_print "[0 %avow 0 %noun %fail '"'"'grubb
 ok "bracketed refusal" '[[ $(u_print "[0 %avow 0 %noun [%fail '"'"'no dbug'"'"']]" 2>&1) == "u: no dbug" ]]'
 fails "refusal fails" 'u_print "[0 %avow 0 %noun %fail '"'"'x'"'"']"'
 ok "a cancelled thread is a failed scry, not a raw noun" 'o=$(u_print "[0 %avow 1 %thread-fail %cancelled 0]" 2>&1) && exit 1; [[ $o == *"the scry failed"* && $o != *avow* ]]'
-ok "no answer says the thread may still run" 'o=$(u_print "" 2>&1) && exit 1; [[ $o == *"no answer in 20 s"* ]]'
+ok "no answer says the thread may still run" 'o=$(u_print "" 2>&1) && exit 1; [[ $o == *"no answer in ${KHAN_WAIT} s"* ]]'
 ok "big result is a lower bound" '(u_print "[0 %avow 0 %noun [%big 300000]]" 2>&1 || true) | grep -q "at least 300000 bytes"'
 syn="[0 %avow 1 %thread-fail %crash [%leaf 115 121 110 116 97 120 32 101 114 114 111 114 0] [%leaf 123 49 32 49 50 48 125 0] [%rose [[58 0] 0 0] [%leaf 116 101 100 0] 0] [%leaf 104 111 111 110 0] 0]"
 ok "leaves stop at the first trace frame" '[[ $(u_print "$syn" 100 30 2>&1) != *ted* && $(u_print "$syn" 100 30 2>&1) != *hoon* ]]'

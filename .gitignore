@@ -1,0 +1,15 @@
+# Machine-local fleet configuration (copy from fleet/*.example)
+fleet/kernels.conf
+fleet/sets.conf
+fleet/protected
+fleet/retired
+fleet/*.bak*
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Editor and OS files
+*.swp
+*~
+.DS_Store

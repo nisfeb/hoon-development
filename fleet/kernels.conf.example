@@ -1,0 +1,4 @@
+# name   vere                                  pill  loom
+# Copy to kernels.conf and set the path to your vere binary.
+# pill "-" lets vere fetch its default pill. loom 32 is 4 GB.
+stock    ~/software/vere-v4.6-linux-x86_64     -     32

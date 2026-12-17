@@ -107,7 +107,7 @@ u_print() { # khan result line [offset length] -> text on stdout (0), or error o
     why=$(u_text "${BASH_REMATCH[1]}" 2>/dev/null) || why=${BASH_REMATCH[1]}
     echo "u: $why" >&2; return 1
   fi
-  [[ -n $1 ]] || { echo "u: no answer in 20 s; the thread may still be running" >&2; return 1; }
+  [[ -n $1 ]] || { echo "u: no answer in ${KHAN_WAIT} s; the thread may still be running" >&2; return 1; }
   # a .^ that misses blocks the thread, and spider cancels it (and, on vere
   # 4.6, every other running thread on the ship)
   if [[ $1 == '[0 %avow 1 %thread-fail %cancelled 0]' ]]; then

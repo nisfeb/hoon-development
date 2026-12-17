@@ -1,0 +1,7 @@
+# set      kernel  port  ships...  [path=SHIP:PIER ...]
+# Copy to sets.conf and define your local fake-ship sets.
+# Ship i of a set (from 0) gets HTTP port port+i.
+# Without path=, a pier lives at $FLEET_HOME/piers/<ship>.
+dev        stock   8100  pex
+# pair     stock   8110  bus wes
+# legacy   stock   8081  zod  path=zod:~/piers/zod
