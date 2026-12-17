@@ -1,6 +1,6 @@
-nisfeb/grubbery 817909022ab9 0
+nisfeb/grubbery 900f7bb07fd2 0
 # repo, commit, and how many files under /code grubbery reports as not
 # compiled at this pin (build.sh fails on any other count). At
-# 817909022ab9 (dist/single-release with the /g1 peer-wire fix, the
-# kernel ~ricsul-bilwyt serves since 2026-11-18) none fail. The shell
-# lives at /apps/shell here, not /apps/shell.shell.
+# 900f7bb07fd2 (dist/single-release with dotless groups.json files,
+# dead-rail remake, culled peer peek, and ship.sig stray-take fixes)
+# none fail. The shell lives at /apps/shell here, not /apps/shell.shell.
