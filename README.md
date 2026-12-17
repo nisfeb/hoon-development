@@ -1,102 +1,112 @@
 # hoon-development
 
-Dev and test tooling for Urbit projects on this machine.
+Development and testing toolkit for Urbit and Hoon projects. It manages sets of fake ships with fast snapshots and isolated clones, builds reproducible dev platforms, evaluates Hoon from bash, runs unit and mutation suites offline or on a ship, ships the `%unix` dojo text tools desk, and scaffolds new Gall desk repositories.
 
-| dir | what |
-|---|---|
-| `fleet/` | sets of fake ships, booted, snapshotted and restored together |
-| `platform/` | builds a set's golden: a fresh ship with grubbery and `%unix` |
-| `bridge/` | `u`: evaluate Hoon or read agent state on a fleet ship from bash |
-| `kit/` | hoon-test-kit: Hoon suites on a ship in seconds, offline runs, mutation |
-| `desk/` | the `%unix` desk (dojo text tools) |
-| `projects/` | tests run from here for repos that carry no tooling (grubbery) |
-| `rollout/` | the loop that put this setup on each existing project |
-| `template/` | what `new-project` fills in |
+## Components
 
-## A new project: `new-project`
+| Directory | Purpose | Docs |
+|---|---|---|
+| `fleet/` | Boot, snapshot, restore, compact, clone, and archive sets of fake ships | [fleet/README.md](fleet/README.md) |
+| `platform/` | Build a reproducible dev set: a fresh fake ship with pinned `%grubbery` and `%unix` | [platform/README.md](platform/README.md) |
+| `bridge/` | `u`: evaluate Hoon or inspect grubbery and Gall `dbug` state from bash | [bridge/README.md](bridge/README.md) |
+| `kit/` | `hoon-test-kit`: fast on-ship Hoon suites over `conn.sock`, offline `vere eval` runner, and mutation testing | [kit/README.md](kit/README.md), [kit/PLAYBOOK.md](kit/PLAYBOOK.md) |
+| `desk/` | The `%unix` desk (`lib/unix.hoon`, Unix-style text pipeline gates for dojo) | [desk/README.md](desk/README.md) |
+| `projects/` | External test harnesses for repositories that carry no test tooling (such as `grubbery`) | [projects/grubbery/README.md](projects/grubbery/README.md) |
+| `template/` | Project template filled in by `./new-project` | [template/README.md](template/README.md) |
+| `docs/specs/` | Design specs for `fleet`, `bridge/u`, and `desk/` | [docs/specs/](docs/specs/) |
+
+## Prerequisites
+
+- Linux with `bash` 5+, `tmux`, `socat`, `zstd`, `tar`, `python3`, `rsync`, `perl`, `curl`, and `flock`
+- A `vere` binary (tested with `vere` v4.6)
+- `unshare` and `ip` (from `iproute2`) for network-isolated `fleet clone` instances
+- GitHub CLI (`gh`) authenticated with GitHub if running `platform/build.sh` without `GRUBBERY_SRC`
+
+## Quick Start
+
+1. Copy the example fleet configuration files into place (they are gitignored so local paths and ships stay out of version control):
+
+```sh
+cp fleet/kernels.conf.example fleet/kernels.conf
+cp fleet/sets.conf.example fleet/sets.conf
+cp fleet/protected.example fleet/protected
+cp fleet/retired.example fleet/retired
+```
+
+2. Edit `fleet/kernels.conf` to point `stock` at your `vere` binary, and add any live ship names or pier paths to `fleet/protected`.
+
+3. Boot and snapshot a fake ship set (or build the full dev platform with `%grubbery` and `%unix`):
+
+```sh
+# Plain fake ship set from fleet/sets.conf
+./fleet/fleet golden dev
+
+# Or build the dev platform (grubbery + %unix) and snapshot it as golden
+./platform/build.sh
+```
+
+4. Inspect the ship from bash and reset it to `golden` whenever needed:
+
+```sh
+./bridge/u dev 'our'
+./bridge/u dev '(add 2 2)'
+./fleet/fleet reset dev
+./fleet/fleet down dev
+```
+
+Set `FLEET_WHO` in your shell or agent session so `fleet claim` and `fleet clone` record ownership.
+
+## Scaffolding a New Project: `new-project`
 
 ```sh
 ./new-project <name> [--root ~/software/personal] [--dry-run] [--no-commit-set]
 ./new-project --cleanup <name> [--root ~/software/personal]
 ```
 
-Makes `<root>/<name>` with the whole setup, asking nothing:
+Creates `<root>/<name>` with a complete Gall desk and testing setup, non-interactively:
 
-1. a git repo (`master`, identity nisfeb <business@nisfeb.com>) holding a
-   small Gall desk under `desk/` that builds standalone: an agent with a
-   versioned state, dbug and a `%<name>-action [%bump n]` poke that adds
-   to a counter (read with a scry of `/x/count`), its `sur`, a `lib` with
-   one pure arm, the mark, and the libs and marks the desk needs;
-2. a fleet set `<name>` with a ship name never used on this machine
-   (it skips every name in `fleet/sets.conf` and its history,
-   `fleet/retired`, `fleet/protected`, and any pier, run file or archive
-   under `~/fleet` and `~/software`) and a free port above every set's,
-   built from the platform (7 to 25 minutes), the desk installed and
-   running, saved as `fleet snap <name> compiled`, then stopped;
-3. the kit vendored into `scripts/hoon-test-kit`, `hoon-test.conf`,
-   `scripts/offline-tests.sh`, and suites for the lib and for the agent
-   (through `test-agent`), run offline and on the ship;
-4. `TESTING.md` (reset, offline tests, ship tests, `u <name>`);
-5. the project's first commit, then a commit of the set's line in
-   `fleet/sets.conf` here, on whatever branch is checked out (main
-   included; the closing line names it). `--no-commit-set` leaves it
-   uncommitted.
+1. A git repository (`master` branch) holding a standalone Gall desk under `desk/`: an agent with versioned state, `dbug`, and a `%<name>-action [%bump n]` poke that increments a counter (read via scry `/x/count`), its `sur/`, a `lib/` with a pure arm, its mark, and the standard libs and marks the desk needs.
+2. A fleet set `<name>` with a galaxy name never used on this machine (skipping names in `fleet/sets.conf` and its git history, `fleet/retired`, `fleet/protected`, and any pier, run file, or archive under `$FLEET_HOME` and `$NP_SOFTWARE` / `~/software`) and a free port above every existing set, built from the dev platform (7 to 25 minutes), with the desk installed, verified, saved as `fleet snap <name> compiled`, and stopped.
+3. The test kit vendored into `scripts/hoon-test-kit/`, `hoon-test.conf`, `scripts/offline-tests.sh`, and suites for both the lib and the agent (using `test-agent`), executed offline and on the ship.
+4. `TESTING.md` documenting reset, offline tests, ship tests, and `u <name>`.
+5. The new project's initial commit. If `fleet/sets.conf` is tracked in git (and `--no-commit-set` is not passed), `new-project` also commits only its own line in `fleet/sets.conf` using a temporary index so unrelated edits are never swept in. When `fleet/sets.conf` is gitignored or untracked, the line is left uncommitted automatically.
 
-The set's line goes into `fleet/sets.conf` before the build, since fleet
-reads it there, but is committed only after the build, the install, the
-suites and the `compiled` snapshot have all worked. That commit is built
-from a temporary index holding HEAD's sets.conf plus this run's line
-only, so another run's uncommitted line or a hand edit is never swept
-in. The line ends with `# new-project root=<the project's absolute
-path>`, and the project dir holds a git-ignored `.new-project` marker
-(`set=`, `ship=`, `port=`, `proj=`, the tree as made, and `first=`, the
-first commit): that is how `--cleanup` knows the tool made them.
+Each `new-project` line in `fleet/sets.conf` ends with `# new-project root=<absolute path>`, and the project directory holds a gitignored `.new-project` marker (`set=`, `ship=`, `port=`, `proj=`, `tree=`, and `first=`). That pair lets `--cleanup` verify ownership before deleting anything.
 
-It refuses a bad name (`[a-z][a-z0-9-]*`), an existing `<root>/<name>`,
-an existing set or snapshot directory of that name, and (unless
-`--no-commit-set`) a `fleet/` that is not in a git repo. Each step prints `[n/9]` with the time so far and how
-long it took. `--dry-run` prints the steps, the ship, the port and the
-branch the commit would land on, and changes nothing.
+`new-project` refuses an invalid name (`[a-z][a-z0-9-]*`), an existing `<root>/<name>`, an existing set or snapshot directory of that name, or (unless `--no-commit-set`) a `FLEET_CONF` outside any git repository. `--dry-run` prints all nine steps with the chosen ship and port without changing anything.
 
-### When a run fails
+### Handling Failed Runs and `--cleanup`
 
-It exits non-zero, leaves `fleet/sets.conf` uncommitted, and prints the
-commands that clean up what it made so far: `new-project --cleanup
-<name> --root <root>`, and the same by hand (`fleet down`, removing the
-pier, snapshots and run files, the sets.conf line and the project dir,
-and adding the ship to `fleet/retired`). Nothing is cleaned up on its
-own, so the pier and the logs are there to read first.
+If a run fails, `new-project` exits non-zero, leaves `fleet/sets.conf` uncommitted, and prints both the `--cleanup` command and manual cleanup commands so you can inspect piers and logs first.
 
-`--cleanup <name>` undoes a project this tool made: it stops the set,
-checks every ship has stopped, retires the ship names in
-`fleet/retired`, deletes the piers, snapshots, run files and lock (and
-the claim, if this tool holds it), removes the set's sets.conf line (if
-that line was committed, the removal is left for you to commit) and
-deletes the project dir. It finds the project by the path on the set's
-line, never by `--root` alone. It refuses, touching nothing:
+`./new-project --cleanup <name>` reverses a project created by `new-project`. It stops the set, verifies every ship stopped, appends the ship name to `fleet/retired`, deletes piers, snapshots, run files, locks, and its own claim, removes the set's line from `fleet/sets.conf`, and deletes the project directory. It refuses and touches nothing if:
 
-- a set whose line has no `# new-project root=` or has a `path=` pier;
-- a set whose recorded project dir is missing, or a `--root` that is
-  not the recorded one;
-- a project dir whose `.new-project` names another set or path;
-- a project holding work the tool did not make: uncommitted, untracked
-  or ignored files (other than the marker and python caches), a second
-  branch, a stash, a remote, another worktree, a HEAD other than the
-  recorded first commit, or, for a failed run with no commit, a tree
-  that differs from the one it made;
-- a ship that is in another set or protected, a set claimed by someone
-  else, a ship still running after `fleet down`, and a name with
-  nothing to clean up.
+- The set line lacks `# new-project root=` or uses a `path=` pier.
+- The recorded project directory is missing or `--root` disagrees with it.
+- `.new-project` names a different set or path.
+- The project contains work `new-project` did not create: uncommitted, untracked, or ignored files (other than `.new-project` and Python caches), extra branches, stashes, remotes, extra worktrees, commits past the recorded first commit, or (for a failed run) a tree differing from the initial scaffold.
+- A ship appears in another set or in `fleet/protected`, the set is claimed by someone else, a ship remains running after `fleet down`, or nothing exists to clean up.
 
-It is non-interactive, prints `[n/5]` progress lines, and exits non-zero
-on any refusal or failure.
+When a fake ship is deleted permanently, add its name to `fleet/retired`.
 
-`./new-project-unit.sh` checks it in a few seconds with the fleet,
-build.sh, u, the dojo and the kit stubbed: name validation, the
-refusals, the ship and port choice, the generated files and commits, the
-step order, the sets.conf commit coming last and holding only its own
-line (with another marked line and a hand edit present), failures and
-the cleanup they print, `--cleanup` and each of its refusals, and that
-a dry run changes nothing.
+## Running the Test Suites
 
-When a ship is deleted for good, add its name to `fleet/retired`.
+All four unit suites run in under two minutes with stubbed `vere` binaries and no live ships:
+
+```sh
+env -u TMUX ./fleet/unit.sh
+./bridge/unit.sh
+./platform/unit.sh
+./new-project-unit.sh
+```
+
+`fleet/test.sh` runs an end-to-end lifecycle test on two real throwaway fake ships (quick mode from cache takes a few minutes; `--full` boots from a pill and refreshes the cache).
+
+## Agent Documentation
+
+- [AGENTS.md](AGENTS.md): repository overview, safety rules, and verification commands for coding agents working in or using this repository.
+- [kit/skill/hoon-test-kit/SKILL.md](kit/skill/hoon-test-kit/SKILL.md): reusable agent skill for running, writing, and mutation-testing Hoon suites with `kit/`.
+
+## License
+
+[MIT](LICENSE)
